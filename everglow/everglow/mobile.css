@@ -1,0 +1,77 @@
+/* Browser version only: phone layout (see mobile.js). Desktop app never loads this. */
+.m-back { display: none; }
+
+@media (max-width: 760px) {
+  html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  /* Inputs under 16px make iPhones zoom in when tapped. */
+  input, textarea, select { font-size: 16px !important; }
+
+  #titlebar { display: none; }
+  #app {
+    inset: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+  #sidebar { border-top-left-radius: 14px; }
+  #user-panel { margin-bottom: 8px; }
+
+  /* Chat screen: full screen over the list. */
+  #chat {
+    position: fixed; inset: 0; z-index: 50;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--bg-2); border-top: 0;
+    transform: translateX(100%); visibility: hidden;
+    transition: transform .28s cubic-bezier(.3, .7, .4, 1), visibility 0s .28s;
+  }
+  html.m-chat #chat { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.3, .7, .4, 1), visibility 0s; }
+
+  #chat-header { padding: 0 8px 0 4px; gap: 6px; overflow: hidden; }
+  .m-back { display: grid; flex-shrink: 0; }
+  #chat-header .search, #chat-header .ch-topic, #chat-header .ch-status { display: none; }
+  #chat-header .ch-title { min-width: 0; flex: 1 1 auto; }
+  #chat-header .ch-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #chat-header .header-actions { margin-left: auto; flex-shrink: 0; }
+  .fr-tabs { overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+  .fr-tabs::-webkit-scrollbar { display: none; }
+
+  .msg { padding-left: 10px; padding-right: 10px; column-gap: 10px; grid-template-columns: 38px 1fr; }
+  .msg .av { width: 38px; height: 38px; }
+  .emoji-pop { right: 8px; left: 8px; width: auto; }
+
+  /* Member list slides in from the right. */
+  #members, #app.no-members #members {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 60;
+    width: min(280px, 85vw); opacity: 1;
+    padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 16px);
+    box-shadow: var(--shadow);
+    transform: translateX(105%); visibility: hidden;
+    transition: transform .28s cubic-bezier(.3, .7, .4, 1), visibility 0s .28s;
+  }
+  #chat::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, .5); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 40; }
+  html.m-chat.m-mem #app:not(.no-members) #chat::after { opacity: 1; }
+  html.m-chat.m-mem #app:not(.no-members) #members { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.3, .7, .4, 1), visibility 0s; }
+
+  /* Settings: tabs across the top, page underneath. */
+  .overlay.settings-ov { top: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); position: relative; }
+  .set-nav { padding: 8px 56px 8px 8px; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .set-nav::-webkit-scrollbar { display: none; }
+  .set-nav > div { width: auto; display: flex; gap: 4px; align-items: center; }
+  .set-nav h5 { display: none; }
+  .set-tab { width: auto; white-space: nowrap; margin: 0; flex-shrink: 0; }
+  .set-content { padding: 20px 16px 40px; }
+  .set-close { position: absolute; top: 0; right: 0; bottom: auto; padding: 4px 6px 4px 10px; z-index: 2; background: linear-gradient(to right, transparent, var(--bg-1) 10px); }
+  .set-close .esc { font-size: 0; }
+  .roles-wrap, .pe-grid { grid-template-columns: minmax(0, 1fr); }
+  .status-pick { grid-template-columns: repeat(2, 1fr); }
+
+  .modal { max-width: calc(100vw - 20px); max-height: calc(100dvh - 20px); overflow-y: auto; padding: 20px 16px; }
+  .profile-card { max-width: calc(100vw - 16px); }
+
+  /* Calls fill the phone screen. */
+  .call { inset: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .call-grid { padding: 0 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .call-grid.has-screen { grid-template-columns: repeat(auto-fill, 120px); grid-auto-rows: 68px; }
+
+  #toast-root { left: 8px; right: 8px; }
+}

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="mono">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: mediastream:; connect-src 'self' https: wss: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' blob:; script-src 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="EverGlow" />
+  <title>EverGlow</title>
+  <link rel="icon" href="favicon.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="mobile.css" />
+</head>
+<body>
+  <!-- Custom title bar -->
+  <header id="titlebar">
+    <div class="tb-brand">
+      <img class="tb-logo" src="assets/logo.webp" alt="" />
+      <span>EVERGLOW</span>
+    </div>
+    <div class="tb-btns">
+      <button class="tb-btn" id="tb-min" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button class="tb-btn" id="tb-max" aria-label="Maximize"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg></button>
+      <button class="tb-btn close" id="tb-close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+    </div>
+  </header>
+
+  <!-- Startup splash -->
+  <div id="splash">
+    <div class="splash-center">
+      <img class="splash-logo" src="assets/logo.webp" alt="" />
+      <h1 class="splash-title">EverGlow</h1>
+      <div class="splash-bar"><span></span></div>
+    </div>
+  </div>
+
+  <!-- Login / sign up -->
+  <div id="auth" hidden></div>
+
+  <!-- Main app -->
+  <div id="app" class="no-members">
+    <nav id="servers" aria-label="Navigation"></nav>
+
+    <aside id="sidebar">
+      <header id="sidebar-header"></header>
+      <div id="channel-list"></div>
+      <div id="voice-panel" hidden></div>
+      <div id="user-panel"></div>
+    </aside>
+
+    <main id="chat">
+      <div id="net-banner" hidden></div>
+      <header id="chat-header"></header>
+      <div id="view"></div>
+    </main>
+
+    <aside id="members" aria-label="Members"></aside>
+  </div>
+
+  <div id="call-root"></div>
+  <div id="tooltip"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+
+  <script src="web-bridge.js"></script>
+  <script src="vendor/stream-video.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="renderer.js"></script>
+  <script src="features.js"></script>
+  <script src="mobile.js"></script>
+</body>
+</html>
