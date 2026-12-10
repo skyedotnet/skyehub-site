@@ -5,7 +5,7 @@
   const API_BASE = local && /^http:\/\/(127\.0\.0\.1|localhost):\d+\/$/.test(asked) ? asked : PROD;
   const WS_BASE = API_BASE.replace(/^http/, "ws");
   const API_ORIGIN = new URL(API_BASE).origin;
-  const ALLOWED = /^(profile(\/(pfp|banner))?|friends(\/.*)?|dm\/.*|servers(\/.*)?|channels\/.*|presence\/heartbeat|call\/token|groups(\/.*)?|calls\/(ring|answer|cancel)|me\/(sync|tag)|admin\/timeout|security\/2fa(\/(setup|enable|disable))?|badges(\/(set|hide))?|users\/[A-Za-z0-9_-]{1,64}\/(profile|spotify|activity)|activity|blocks|attachments|reactions|polls\/vote|live|admin\/(live|announce|users)|gifs\/(config|favorites)|spotify\/(me|connect|settings|disconnect))(\?.*)?$/;
+  const ALLOWED = /^(profile(\/(pfp|banner))?|friends(\/.*)?|dm\/.*|servers(\/.*)?|channels\/.*|presence\/heartbeat|call\/token|groups(\/.*)?|calls\/(ring|answer|cancel)|me\/(sync|tag)|admin\/timeout|security\/2fa(\/(setup|enable|disable))?|badges(\/(set|hide))?|users\/[A-Za-z0-9_-]{1,64}\/(profile|spotify|activity)|activity|blocks|attachments|reactions|messages\/edit|polls\/vote|live|admin\/(live|announce|users)|gifs\/(config|favorites)|spotify\/(me|connect|settings|disconnect))(\?.*)?$/;
   const TOKEN_KEY = "everglow.session";
   let token = localStorage.getItem(TOKEN_KEY);
   const saveToken = (t) => {

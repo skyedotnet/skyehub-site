@@ -6082,3 +6082,32 @@ html.reduced-motion #ev-fx {
   vertical-align: -3px;
   margin-right: 4px;
 }
+.msg-body.edited::after {
+  content: " (edited)";
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.msg-edit {
+  margin: 4px 0 2px;
+}
+.msg-edit .me-input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  resize: none;
+  font: inherit;
+  line-height: 1.45;
+  padding: 9px 12px;
+  overflow-y: auto;
+  min-height: 40px;
+}
+.me-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.me-hint .link-btn {
+  font-size: 12px;
+}

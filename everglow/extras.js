@@ -979,3 +979,143 @@ async function adminPane(pane) {
     }
   };
 }
+let editing = null;
+const canEdit = (m) => m && m.sender_id === meId() && !m.pending && !m.failed && !m.poll && !String(m.id).startsWith("tmp-") && (m.content || "").length > 0 && !(typeof gifOnly === "function" && gifOnly(m)) && canSendHere();
+window.msgHTML = ((orig) => function(m, cont, preview) {
+  let html = orig.call(this, m, cont, preview);
+  if (preview || html.includes("blocked-msg")) return html;
+  if (m.edited_at) html = html.replace('<div class="msg-body ', '<div class="msg-body edited ');
+  if (canEdit(m)) {
+    const btn = `<button class="mt-btn" data-edit="${esc(m.id)}" data-tip="Edit">${icon("pencil")}</button>`;
+    html = html.includes('<div class="msg-tools">') ? html.replace(/(<div class="msg-tools">[\s\S]*?)(<button class="mt-btn danger"|<\/div>)/, `$1${btn}$2`) : html;
+  }
+  if (editing && editing.id === m.id) {
+    const box = `<div class="msg-edit"><textarea class="input me-input" maxlength="2000" rows="1">${esc(editing.text)}</textarea>
+      <div class="me-hint">escape to <button type="button" class="link-btn" data-edit-cancel>cancel</button> · enter to <button type="button" class="link-btn" data-edit-save>save</button></div></div>`;
+    html = html.replace(/<div class="msg-body[^"]*">/, `${box}<div class="msg-body" hidden>`);
+  }
+  return html;
+})(msgHTML);
+window.messageMenuItems = ((orig) => function(m, ...a) {
+  const items = orig.call(this, m, ...a);
+  if (canEdit(m)) items.splice(Math.max(0, items.findIndex((x) => x && x.label === "Reply") + 1), 0, { label: "Edit Message", icon: "pencil", run: () => startEdit(m) });
+  return items;
+})(messageMenuItems);
+function keepInView(node) {
+  const box = $("#messages");
+  if (!box || !node) return;
+  const b = box.getBoundingClientRect(), r = node.getBoundingClientRect();
+  if (r.bottom > b.bottom - 8) box.scrollTop += r.bottom - b.bottom + 8;
+  else if (r.top < b.top + 8) box.scrollTop -= b.top + 8 - r.top;
+}
+function fitEditor(t) {
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 300) + "px";
+}
+function startEdit(m) {
+  if (!canEdit(m)) return;
+  if (editing && editing.id !== m.id) {
+    const prev = editing.id;
+    editing = null;
+    redrawMsg(prev);
+  }
+  editing = { id: m.id, convId: m.conversation_id, text: m.content || "" };
+  redrawMsg(m.id);
+  const t = $(`#messages .msg[data-id="${CSS.escape(m.id)}"] .me-input`);
+  if (!t) return;
+  fitEditor(t);
+  t.focus();
+  t.setSelectionRange(t.value.length, t.value.length);
+  keepInView(t.closest(".msg"));
+}
+function cancelEdit() {
+  if (!editing) return;
+  const id = editing.id;
+  editing = null;
+  redrawMsg(id);
+  $("#input")?.focus();
+}
+async function saveEdit() {
+  if (!editing) return;
+  const { id, convId } = editing, m = findMsg(id);
+  const text = editing.text.trim();
+  if (!m || text === (m.content || "").trim()) return cancelEdit();
+  if (!text && !(m.attachments || []).length) {
+    cancelEdit();
+    if (canDelete(m) && await confirmModal({ title: "Delete Message", body: "An empty message is a deleted message. Delete this one?", confirm: "Delete", danger: true })) deleteMessage(id, true);
+    return;
+  }
+  const before = { content: m.content, edited_at: m.edited_at };
+  m.content = text;
+  m.edited_at = serverNow();
+  editing = null;
+  redrawMsg(id);
+  $("#input")?.focus();
+  try {
+    const r = await api("POST", "messages/edit", { conversationId: convId, messageId: id, content: text });
+    if (r.edited_at) {
+      m.content = r.content;
+      m.edited_at = r.edited_at;
+      redrawMsg(id);
+    }
+  } catch (e) {
+    Object.assign(m, before);
+    redrawMsg(id);
+    toast(e.status === 404 && !e.message ? "Editing needs the updated EverGlow server" : esc(e.message || "Couldn't edit that"), icon("x"));
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-edit]");
+  if (b) {
+    e.stopPropagation();
+    return startEdit(findMsg(b.dataset.edit));
+  }
+  if (e.target.closest("[data-edit-cancel]")) {
+    e.stopPropagation();
+    return cancelEdit();
+  }
+  if (e.target.closest("[data-edit-save]")) {
+    e.stopPropagation();
+    return saveEdit();
+  }
+}, true);
+document.addEventListener("input", (e) => {
+  if (!e.target.classList?.contains("me-input") || !editing) return;
+  editing.text = e.target.value;
+  fitEditor(e.target);
+  keepInView(e.target.closest(".msg"));
+});
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (t.classList?.contains("me-input") && editing) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelEdit();
+    } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !document.documentElement.classList.contains("mobile")) {
+      e.preventDefault();
+      saveEdit();
+    }
+    return;
+  }
+  if (t.id === "input" && e.key === "ArrowUp" && !t.value && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    const last = [...S.messages[S.view.convId] || []].reverse().find((m) => m.sender_id === meId() && !m.pending && !m.failed);
+    if (last && canEdit(last)) {
+      e.preventDefault();
+      startEdit(last);
+    }
+  }
+}, true);
+EG.onWsEvent(({ conversationId, type, data }) => {
+  if (type !== "frame" || data?.type !== "edit" || !data.messageId) return;
+  const m = (S.messages[conversationId] || []).find((x) => x.id === data.messageId);
+  if (!m) return;
+  m.content = data.content;
+  m.edited_at = data.edited_at;
+  if (editing?.id === m.id) editing.text = editing.text;
+  else redrawMsg(m.id);
+});
+window.renderThread = ((orig) => function(...a) {
+  if (editing && editing.convId !== S.view.convId) editing = null;
+  return orig.apply(this, a);
+})(renderThread);
