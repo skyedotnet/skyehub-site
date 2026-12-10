@@ -78,6 +78,88 @@
     new MutationObserver(addBack).observe(h, { childList: true });
     addBack();
   }
+  const NO_SWIPE = 'input[type="range"], .fr-tabs, .emoji-pop, .dropdown, .react-pop, .cs-emojis, .vm-bar, video, #live-media, .overlay, .media-view, .profile-card, .call';
+  let sw = null;
+  const chatEl = () => document.getElementById("chat");
+  const memEl = () => document.getElementById("members");
+  const setX = (node, x) => {
+    node.style.transition = "none";
+    node.style.transform = `translateX(${x}px)`;
+  };
+  const release = (node) => {
+    if (!node) return;
+    node.style.transition = "";
+    node.style.transform = "";
+  };
+  const membersAvailable = () => S.view.kind === "channel" && !!document.querySelector('#chat-header [data-action="toggle-members"]');
+  document.addEventListener("touchstart", (e) => {
+    sw = null;
+    if (!mq.matches || e.touches.length !== 1 || !root.classList.contains("m-chat")) return;
+    if (e.target.closest(NO_SWIPE) || document.querySelector("#modal-root .overlay, .media-view, #call-root .call:not(.hidden)")) return;
+    if (window.getSelection && String(getSelection()).length) return;
+    const t = e.touches[0];
+    if (t.clientX < 12 && !root.classList.contains("pwa")) return;
+    sw = { x0: t.clientX, y0: t.clientY, t0: performance.now(), lock: null, dx: 0, mem: root.classList.contains("m-mem") };
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!sw) return;
+    const t = e.touches[0], dx = t.clientX - sw.x0, dy = t.clientY - sw.y0;
+    if (!sw.lock) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      sw.lock = Math.abs(dx) > Math.abs(dy) * 1.3 ? "x" : "y";
+      if (sw.lock === "x") {
+        if (sw.mem) sw.mode = dx > 0 ? "closeMem" : null;
+        else if (dx > 0) sw.mode = "back";
+        else sw.mode = membersAvailable() ? "openMem" : null;
+        if (!sw.mode) {
+          sw = null;
+          return;
+        }
+        if (sw.mode === "openMem") {
+          if (settings.showMembers === false) {
+            settings.showMembers = true;
+            saveSettings();
+            renderMembers();
+          }
+          const m = memEl();
+          m.style.visibility = "visible";
+          sw.w = m.offsetWidth;
+        }
+        document.activeElement?.blur?.();
+      }
+    }
+    if (sw.lock !== "x") return;
+    e.preventDefault();
+    sw.dx = dx;
+    if (sw.mode === "back") setX(chatEl(), Math.max(0, dx));
+    else if (sw.mode === "closeMem") setX(memEl(), Math.max(0, dx));
+    else if (sw.mode === "openMem") setX(memEl(), Math.max(0, sw.w + dx));
+  }, { passive: false });
+  const endSwipe = () => {
+    if (!sw || sw.lock !== "x" || !sw.mode) {
+      sw = null;
+      return;
+    }
+    const { mode, dx } = sw, speed = dx / Math.max(1, performance.now() - sw.t0);
+    const w = mode === "back" ? innerWidth : sw.w || memEl().offsetWidth;
+    const go = Math.abs(dx) > w * 0.35 || Math.abs(speed) > 0.45 && Math.abs(dx) > 30;
+    if (mode === "back") {
+      const c = chatEl();
+      release(c);
+      if (go && dx > 0) showList();
+    } else if (mode === "closeMem") {
+      release(memEl());
+      if (go && dx > 0) root.classList.remove("m-mem");
+    } else if (mode === "openMem") {
+      const m = memEl();
+      release(m);
+      m.style.visibility = "";
+      if (go && dx < 0) root.classList.add("m-mem");
+    }
+    sw = null;
+  };
+  document.addEventListener("touchend", endSwipe, { passive: true });
+  document.addEventListener("touchcancel", endSwipe, { passive: true });
   let pushed = false;
   new MutationObserver(() => {
     const inChat = root.classList.contains("m-chat");
