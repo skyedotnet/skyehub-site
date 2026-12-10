@@ -3,7 +3,7 @@
 }
 @media (max-width: 760px) {
   :root {
-    --m-top: calc(env(safe-area-inset-top) + 40px);
+    --m-top: calc(env(safe-area-inset-top) + 6px);
   }
   html,
   body {
@@ -20,14 +20,28 @@
   }
   #app {
     inset: 0;
-    padding: var(--m-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
     grid-template-columns: 68px minmax(0, 1fr);
   }
+  html.pwa #app,
+  html.pwa #chat,
+  html.pwa #members,
+  html.pwa .overlay.settings-ov,
+  html.pwa .call {
+    bottom: auto;
+    height: 100lvh;
+  }
+  #servers {
+    padding-top: calc(var(--m-top) + 4px);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
+  }
   #sidebar {
-    border-top-left-radius: 14px;
+    border-top-left-radius: 0;
+    border-top: 0;
+    padding-top: var(--m-top);
   }
   #user-panel {
-    margin-bottom: 8px;
+    margin-bottom: calc(env(safe-area-inset-bottom) + 8px);
   }
   #chat {
     position: fixed;
