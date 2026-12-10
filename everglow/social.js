@@ -1126,3 +1126,20 @@ function gameEditor() {
     $("#game-now", box).innerHTML = gameStatusText();
   };
 }
+(() => {
+  if (!EG?.onUpdateReady) return;
+  const show = (info) => {
+    if (!info || $("#upd-note")) return;
+    const v = String(info.version || "").replace(/[^0-9A-Za-z.\-]/g, "");
+    const n = el(`<div id="upd-note" class="upd-note"><div><b>Update ready</b><small>EverGlow ${v} is downloaded.</small></div><button class="btn primary" type="button">Restart</button><button class="upd-x" type="button" aria-label="Later">×</button></div>`);
+    n.querySelector(".btn").onclick = () => {
+      n.querySelector(".btn").textContent = "Restarting…";
+      EG.installUpdate();
+    };
+    n.querySelector(".upd-x").onclick = () => n.remove();
+    document.body.appendChild(n);
+  };
+  EG.onUpdateReady(show);
+  EG.updateStatus?.().then(show).catch(() => {
+  });
+})();

@@ -1,0 +1,981 @@
+Object.assign(ICON_PATHS, {
+  play: '<path d="M7 4v16l13-8z"/>',
+  pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
+  poll: '<path d="M4 20h16M7 16V9M12 16V4M17 16v-5"/>',
+  smilePlus: '<path d="M22 11v1a10 10 0 1 1-9-10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01M16 5h6M19 2v6"/>',
+  megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 8a5 5 0 0 1 0 8M18 5a9 9 0 0 1 0 14"/>',
+  film: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/>',
+  sparkle: '<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'
+});
+const BOT_ID = "everglow-updates";
+const serverNow = () => Date.now() + (S.clockSkew || 0);
+const lsGet = (k, d) => {
+  try {
+    const v = JSON.parse(localStorage.getItem(k));
+    return v ?? d;
+  } catch {
+    return d;
+  }
+};
+const lsSet = (k, v) => {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch {
+  }
+};
+const fmtDur = (s) => {
+  s = Math.max(0, Math.round(s || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+function findMsg(id) {
+  for (const list of Object.values(S.messages)) {
+    const m = (list || []).find((x) => x.id === id);
+    if (m) return m;
+  }
+  return null;
+}
+function redrawMsg(id) {
+  const node = $(`#messages .msg[data-id="${CSS.escape(id)}"]`), m = findMsg(id);
+  if (!node || !m) return;
+  const fresh = el(msgHTML(m, node.classList.contains("cont")));
+  node.replaceWith(fresh);
+}
+function botFix() {
+  if (S.users[BOT_ID]) S.users[BOT_ID] = { ...S.users[BOT_ID], name: "EverGlow Updates", pfp: "assets/logo.webp", status: "offline", bot: true };
+}
+window.cacheSenders = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  botFix();
+  return r;
+})(cacheSenders);
+window.receiveMessage = ((orig) => function(m, ...a) {
+  if (m && m.sender_id === BOT_ID) cacheUser(BOT_ID, { name: "EverGlow Updates" });
+  botFix();
+  return orig.call(this, m, ...a);
+})(receiveMessage);
+function reactionsHTML(m) {
+  const list = (m.reactions || []).filter((r) => r.users?.length);
+  if (!list.length) return "";
+  return `<div class="reacts">${list.map((r) => {
+    const mine = r.users.includes(meId());
+    const names = r.users.slice(0, 6).map((u) => user(u).name).join(", ") + (r.users.length > 6 ? ` and ${r.users.length - 6} more` : "");
+    return `<button type="button" class="react ${mine ? "mine" : ""}" data-react-toggle="${esc(m.id)}" data-emoji="${esc(r.emoji)}" data-tip="${esc(names)}"><span class="re">${esc(r.emoji)}</span><span class="rc">${r.users.length}</span></button>`;
+  }).join("")}<button type="button" class="react add" data-react="${esc(m.id)}" data-tip="Add Reaction">${icon("smilePlus")}</button></div>`;
+}
+function pollHTML(m) {
+  const p = m.poll;
+  if (!p || !Array.isArray(p.options)) return "";
+  const votes = p.votes || p.options.map(() => []);
+  const voters = new Set(votes.flat());
+  const total = voters.size;
+  const mine = votes.map((v) => (v || []).includes(meId()));
+  const voted = mine.some(Boolean);
+  const most = Math.max(0, ...votes.map((v) => (v || []).length));
+  return `<div class="poll" data-poll="${esc(m.id)}">
+    <div class="poll-q">${icon("poll")}<span>${esc(p.question)}</span></div>
+    <div class="poll-sub">${p.multi ? "Pick one or more answers" : "Pick one answer"}</div>
+    ${p.options.map((o, i) => {
+    const n = (votes[i] || []).length, pct = total ? Math.round(n / total * 100) : 0;
+    return `<button type="button" class="poll-opt ${mine[i] ? "mine" : ""} ${voted && n === most && n ? "top" : ""}" data-vote="${i}">
+        <span class="po-fill" style="width:${voted ? pct : 0}%"></span>
+        <span class="po-check">${mine[i] ? icon("check") : ""}</span><span class="po-text">${esc(o)}</span>
+        ${voted ? `<span class="po-pct">${pct}%</span>` : ""}</button>`;
+  }).join("")}
+    <div class="poll-foot">${total} ${total === 1 ? "vote" : "votes"}${voted ? " · click your answer again to take it back" : ""}</div></div>`;
+}
+window.attHTML = ((orig) => function(m) {
+  const list = m.attachments || [];
+  const audio = list.filter((a) => a.type === "audio"), rest = list.filter((a) => a.type !== "audio");
+  const top = rest.length ? orig.call(this, { ...m, attachments: rest }) : "";
+  return top + audio.map((a) => `<div class="vm" data-vm>
+    <button type="button" class="vm-play" data-vm-play data-tip="Play">${icon("play")}</button>
+    <div class="vm-mid">${a.voice ? "" : `<div class="vm-name">${esc(a.name || "Audio")}</div>`}<div class="vm-bar" data-vm-seek><div class="vm-fill"></div></div></div>
+    <span class="vm-time" data-dur="${a.dur || 0}">${fmtDur(a.dur)}</span>
+    <audio src="${esc(a.url)}" preload="metadata"></audio></div>`).join("");
+})(attHTML);
+window.msgHTML = ((orig) => function(m, cont, preview) {
+  let html = orig.call(this, m, cont, preview);
+  if (preview || html.includes("blocked-msg")) return html;
+  const live = !m.pending && !m.failed;
+  if (m.sender_id === BOT_ID) html = html.replace(/(<span class="msg-author"[^>]*>[^<]*<\/span>)/, `$1<span class="bot-tag">${icon("check")}BOT</span>`);
+  if (live) {
+    const btn = `<button class="mt-btn" data-react="${esc(m.id)}" data-tip="Add Reaction">${icon("smilePlus")}</button>`;
+    if (html.includes('<div class="msg-tools">')) html = html.replace('<div class="msg-tools">', `<div class="msg-tools">${btn}`);
+    else html = html.replace(/^(<div class="msg [^>]*>)/, `$1<div class="msg-tools">${btn}</div>`);
+  }
+  const extra = pollHTML(m) + (live ? reactionsHTML(m) : "");
+  if (extra) html = html.replace(/<\/div><\/div>\s*$/, `${extra}</div></div>`);
+  return html;
+})(msgHTML);
+const QUICK = ["👍", "❤️", "😂", "😮", "😭", "🔥", "💀", "🙏"];
+function reactPicker(msgId, anchor) {
+  closePopovers();
+  const all = [...new Set([...QUICK, ...EMOJIS])];
+  const pop = el(`<div class="emoji-pop react-pop dropdown">${all.map((e) => `<button type="button" data-pick="${e}">${e}</button>`).join("")}</div>`);
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+  pop.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.min(innerHeight - h - 8, r.bottom + 6)) + "px";
+  pop.onclick = (e) => {
+    const b = e.target.closest("[data-pick]");
+    if (!b) return;
+    e.stopPropagation();
+    pop.remove();
+    toggleReaction(msgId, b.dataset.pick);
+  };
+}
+async function toggleReaction(msgId, emoji) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  const cur = (m.reactions || []).find((r) => r.emoji === emoji);
+  const on = !(cur && cur.users.includes(meId()));
+  const list = (m.reactions || []).map((r) => ({ ...r, users: [...r.users] }));
+  let row = list.find((r) => r.emoji === emoji);
+  if (!row) list.push(row = { emoji, users: [] });
+  row.users = on ? [...new Set([...row.users, meId()])] : row.users.filter((u) => u !== meId());
+  m.reactions = list.filter((r) => r.users.length);
+  redrawMsg(msgId);
+  try {
+    const res = await api("POST", "reactions", { conversationId: m.conversation_id, messageId: msgId, emoji, on });
+    m.reactions = res.reactions;
+    redrawMsg(msgId);
+  } catch (e) {
+    toast(e.status === 404 && !e.message ? "Reactions need the updated EverGlow server" : esc(e.message || "Couldn't react"), icon("x"));
+  }
+}
+async function vote(msgId, i) {
+  const m = findMsg(msgId);
+  if (!m?.poll) return;
+  const votes = m.poll.votes || m.poll.options.map(() => []);
+  const mine = votes.map((v, k) => v.includes(meId()) ? k : -1).filter((k) => k >= 0);
+  let picks;
+  if (m.poll.multi) picks = mine.includes(i) ? mine.filter((k) => k !== i) : [...mine, i];
+  else picks = mine.includes(i) ? [] : [i];
+  m.poll.votes = votes.map((v, k) => [...v.filter((u) => u !== meId()), ...picks.includes(k) ? [meId()] : []]);
+  redrawMsg(msgId);
+  try {
+    const r = await api("POST", "polls/vote", { conversationId: m.conversation_id, messageId: msgId, options: picks });
+    m.poll.votes = r.votes;
+    redrawMsg(msgId);
+  } catch (e) {
+    toast(esc(e.message || "Couldn't vote"), icon("x"));
+  }
+}
+let vmPlaying = null;
+function vmUpdate(box) {
+  const a = $("audio", box), d = isFinite(a.duration) && a.duration ? a.duration : +$(".vm-time", box).dataset.dur || 0;
+  $(".vm-fill", box).style.width = d ? Math.min(100, a.currentTime / d * 100) + "%" : "0%";
+  $(".vm-time", box).textContent = a.paused && !a.currentTime ? fmtDur(d) : fmtDur(a.currentTime);
+  $(".vm-play", box).innerHTML = icon(a.paused ? "play" : "pause");
+}
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  const play = t.closest("[data-vm-play]");
+  if (play) {
+    e.stopPropagation();
+    const box = play.closest("[data-vm]"), a = $("audio", box);
+    if (vmPlaying && vmPlaying !== a) vmPlaying.pause();
+    if (a.paused) {
+      vmPlaying = a;
+      if (settings.speakerId && a.setSinkId) a.setSinkId(settings.speakerId).catch(() => {
+      });
+      a.play().catch(() => toast("Couldn't play that", icon("x")));
+    } else a.pause();
+    if (!a.dataset.wired) {
+      a.dataset.wired = "1";
+      ["timeupdate", "play", "pause", "ended", "loadedmetadata"].forEach((ev) => a.addEventListener(ev, () => {
+        if (ev === "ended") a.currentTime = 0;
+        vmUpdate(box);
+      }));
+    }
+    return;
+  }
+  const seek = t.closest("[data-vm-seek]");
+  if (seek) {
+    e.stopPropagation();
+    const a = $("audio", seek.closest("[data-vm]")), r = seek.getBoundingClientRect();
+    if (isFinite(a.duration)) {
+      a.currentTime = (e.clientX - r.left) / r.width * a.duration;
+      vmUpdate(seek.closest("[data-vm]"));
+    }
+    return;
+  }
+  const add = t.closest("[data-react]");
+  if (add) {
+    e.stopPropagation();
+    return reactPicker(add.dataset.react, add);
+  }
+  const tog = t.closest("[data-react-toggle]");
+  if (tog) {
+    e.stopPropagation();
+    return toggleReaction(tog.dataset.reactToggle, tog.dataset.emoji);
+  }
+  const v = t.closest("[data-vote]");
+  if (v) {
+    e.stopPropagation();
+    return vote(v.closest("[data-poll]").dataset.poll, +v.dataset.vote);
+  }
+  if (!t.closest(".plus-menu") && !t.closest("#cmp-attach")) $(".plus-menu")?.remove();
+}, true);
+EG.onWsEvent(({ conversationId, type, data }) => {
+  if (type !== "frame" || !data) return;
+  if (data.type === "reactions" && data.messageId) {
+    const m = findMsg(data.messageId);
+    if (m) {
+      m.reactions = data.reactions || [];
+      redrawMsg(m.id);
+    }
+  }
+  if (data.type === "poll" && data.messageId) {
+    const m = findMsg(data.messageId);
+    if (m?.poll) {
+      m.poll.votes = data.votes;
+      redrawMsg(m.id);
+    }
+  }
+  if (data.type === "send_error" && S.view.convId === conversationId) {
+    const list = S.messages[conversationId] || [];
+    const tmp = [...list].reverse().find((m) => m.pending);
+    if (tmp) {
+      clearTimeout(tmp.timer);
+      markFailed(conversationId, tmp);
+    }
+    toast(esc(data.error || "Couldn't send that"), icon("x"));
+  }
+});
+window.decorateComposer = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  const btn = $("#cmp-attach");
+  if (btn) {
+    btn.dataset.tip = "More";
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      plusMenu(btn);
+    };
+  }
+  return r;
+})(decorateComposer);
+function plusMenu(btn) {
+  if ($(".plus-menu")) return $(".plus-menu").remove();
+  closePopovers();
+  const menu = el(`<div class="dropdown plus-menu">
+    <button class="dd-item" data-pm="file">${icon("image")}<span>Image / Video</span></button>
+    <button class="dd-item" data-pm="voice">${icon("mic")}<span>Voice Message</span></button>
+    <button class="dd-item" data-pm="poll">${icon("poll")}<span>Poll</span></button></div>`);
+  $("#composer").appendChild(menu);
+  menu.onclick = (e) => {
+    const b = e.target.closest("[data-pm]");
+    if (!b) return;
+    e.stopPropagation();
+    menu.remove();
+    if (b.dataset.pm === "file") $("#cmp-file")?.click();
+    if (b.dataset.pm === "voice") startVoiceMessage();
+    if (b.dataset.pm === "poll") pollModal();
+  };
+}
+function pollModal() {
+  if (!canSendHere()) return;
+  const convId = S.view.convId;
+  const node = el(`<div class="modal poll-modal"><button class="icon-btn x" data-close>${icon("x")}</button>
+    <h2>Create a poll</h2><p class="lead">Everyone here can vote.</p>
+    <form id="pl-form" autocomplete="off">
+      <label class="field"><span>Question</span><input class="input" id="pl-q" maxlength="200" placeholder="What should we play tonight?"></label>
+      <div class="field"><span>Answers</span><div id="pl-opts"></div><button type="button" class="link-btn" id="pl-add">+ Add another answer</button></div>
+      <label class="pl-multi"><input type="checkbox" id="pl-multi"> Let people pick more than one answer</label>
+      <p class="auth-error" id="pl-err"></p>
+      <div class="btn-row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Post Poll</button></div>
+    </form></div>`);
+  const { close } = openModal(node);
+  $$("[data-close]", node).forEach((b) => b.onclick = close);
+  const box = $("#pl-opts", node);
+  const addOpt = (focus) => {
+    if ($$(".pl-opt", box).length >= 10) return;
+    const row = el(`<div class="pl-opt"><input class="input" maxlength="80" placeholder="Answer ${$$(".pl-opt", box).length + 1}"><button type="button" class="icon-btn" data-tip="Remove">${icon("x")}</button></div>`);
+    $("button", row).onclick = () => {
+      if ($$(".pl-opt", box).length > 2) row.remove();
+    };
+    box.appendChild(row);
+    $("#pl-add", node).hidden = $$(".pl-opt", box).length >= 10;
+    if (focus) $("input", row).focus();
+  };
+  addOpt();
+  addOpt();
+  $("#pl-add", node).onclick = () => addOpt(true);
+  setTimeout(() => $("#pl-q", node).focus(), 30);
+  $("#pl-form", node).onsubmit = async (e) => {
+    e.preventDefault();
+    const poll = { question: $("#pl-q", node).value.trim(), options: $$(".pl-opt input", box).map((i) => i.value.trim()).filter(Boolean), multi: $("#pl-multi", node).checked };
+    if (!poll.question) return $("#pl-err", node).textContent = "Write a question first.";
+    if (poll.options.length < 2) return $("#pl-err", node).textContent = "Add at least 2 answers.";
+    try {
+      const saved = await api("POST", msgPath(convId), { content: "", poll });
+      close();
+      if (S.view.convId === convId) receiveMessage(saved);
+    } catch (ex) {
+      $("#pl-err", node).textContent = ex.status === 0 ? "Couldn't reach EverGlow." : ex.message;
+    }
+  };
+}
+let rec = null;
+async function startVoiceMessage() {
+  if (!canSendHere() || rec) return;
+  if (!window.MediaRecorder) return toast("Recording isn't supported here", icon("micOff"));
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: settings.micId ? { deviceId: { exact: settings.micId }, echoCancellation: true, noiseSuppression: true } : { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    return toast("Couldn't use your microphone. Check it's allowed and plugged in.", icon("micOff"));
+  }
+  const type = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  const mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 64e3 } : void 0);
+  const chunks = [];
+  const convId = S.view.convId;
+  rec = { mr, stream, chunks, start: Date.now(), convId, send: false, timer: 0 };
+  mr.ondataavailable = (e) => {
+    if (e.data.size) chunks.push(e.data);
+  };
+  mr.onstop = () => finishVoice();
+  mr.start(250);
+  const bar = el(`<div class="rec-bar"><span class="rec-dot"></span><span class="rec-time">0:00</span><span class="rec-note">Recording a voice message</span>
+    <button type="button" class="btn ghost sm" data-rec="cancel">Cancel</button><button type="button" class="btn primary sm" data-rec="send">${icon("send")} Send</button></div>`);
+  $("#composer")?.prepend(bar);
+  bar.onclick = (e) => {
+    const b = e.target.closest("[data-rec]");
+    if (!b) return;
+    rec.send = b.dataset.rec === "send";
+    stopVoice();
+  };
+  rec.timer = setInterval(() => {
+    const s = (Date.now() - rec.start) / 1e3;
+    const t = $(".rec-time");
+    if (t) t.textContent = fmtDur(s);
+    if (s >= 300) {
+      rec.send = true;
+      stopVoice();
+    }
+    if (S.view.convId !== convId) {
+      rec.send = false;
+      stopVoice();
+    }
+  }, 250);
+}
+function stopVoice() {
+  if (rec && rec.mr.state !== "inactive") rec.mr.stop();
+}
+async function finishVoice() {
+  const r = rec;
+  rec = null;
+  clearInterval(r.timer);
+  r.stream.getTracks().forEach((t) => t.stop());
+  $(".rec-bar")?.remove();
+  const dur = Math.round((Date.now() - r.start) / 1e3);
+  if (!r.send) return;
+  if (dur < 1) return toast("That was too short", icon("mic"));
+  const mime = (r.mr.mimeType || "audio/webm").split(";")[0];
+  const blob = new Blob(r.chunks, { type: mime });
+  const up = await EG.upload("attachment", new Uint8Array(await blob.arrayBuffer()), mime);
+  if (!up.ok || !up.data?.url) return toast(up.status === 415 ? "Voice messages need the updated EverGlow server" : `Couldn't send the voice message: ${esc(up.error || up.status)}`, icon("x"));
+  if (S.view.convId !== r.convId) return;
+  sendMessage("", { attachments: [{ url: up.data.url, type: "audio", name: "Voice message", size: blob.size, dur, voice: true }] });
+}
+let chanRead = null;
+const readKey = () => "everglow.chanRead:" + meId();
+function readMap() {
+  if (!chanRead || chanRead.me !== meId()) chanRead = { me: meId(), map: lsGet(readKey(), {}) };
+  return chanRead.map;
+}
+let saveT = 0;
+function saveRead() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => lsSet(readKey(), readMap()), 400);
+}
+function markChanRead(id) {
+  if (!id || !isChannelId(id)) return;
+  const map = readMap(), now = serverNow();
+  if ((map[id] || 0) < now) {
+    map[id] = now;
+    saveRead();
+  }
+}
+function isUnread(sv, chId) {
+  const last = sv?.channel_last?.[chId];
+  if (!last) return false;
+  const map = readMap();
+  if (map[chId] === void 0) {
+    map[chId] = last;
+    saveRead();
+    return false;
+  }
+  return last > map[chId];
+}
+const viewing = (id) => S.view.kind === "channel" && S.view.convId === id && !document.hidden;
+function serverUnread(sv) {
+  return Object.keys(sv?.channel_last || {}).some((id) => !viewing(id) && isUnread(sv, id));
+}
+window.renderServerSidebar = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  if (S.view.kind === "channel") markChanRead(S.view.convId);
+  const sv = S.servers.find((x) => x.id === S.view.serverId);
+  $$("#channel-list .ch[data-channel]").forEach((n) => {
+    const on = !viewing(n.dataset.channel) && isUnread(sv, n.dataset.channel);
+    n.classList.toggle("unread", on);
+    if (on && !$(".unread-dot", n)) $(".label", n)?.insertAdjacentHTML("afterend", '<span class="unread-dot"></span>');
+  });
+  return r;
+})(renderServerSidebar);
+window.renderRail = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  $$("#servers .srv-btn[data-server]").forEach((b) => {
+    const on = serverUnread(S.servers.find((x) => x.id === b.dataset.server));
+    const srv = b.closest(".srv");
+    if (on && !$(".srv-dot", srv)) srv.insertAdjacentHTML("beforeend", '<span class="srv-dot"></span>');
+    if (!on) $(".srv-dot", srv)?.remove();
+  });
+  return r;
+})(renderRail);
+window.receiveMessage = ((orig) => function(m, ...a) {
+  const r = orig.call(this, m, ...a);
+  if (m && viewing(m.conversation_id)) markChanRead(m.conversation_id);
+  return r;
+})(receiveMessage);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && S.view.kind === "channel") {
+    markChanRead(S.view.convId);
+    renderRail();
+    renderSidebar();
+  }
+});
+window.renderThread = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  if (S.view.kind === "channel") {
+    markChanRead(S.view.convId);
+    const c = curServer()?.channels.find((x) => x.id === S.view.convId);
+    const t = $("#chat-header .ch-topic");
+    if (t && c?.topic) {
+      t.textContent = c.topic;
+      t.title = c.topic;
+    }
+    if (c?.slowmode && !canHere(PERM.MANAGE_MESSAGES)) $(".composer-box")?.insertAdjacentHTML("beforeend", `<span class="slow-tag" data-tip="Slowmode: one message every ${c.slowmode}s">${icon("clock")}</span>`);
+  }
+  return r;
+})(renderThread);
+const statusLine = (p) => p && (p.status_text || p.status_emoji) ? `${p.status_emoji ? `<span class="cs-emoji">${esc(p.status_emoji)}</span>` : ""}${esc(p.status_text || "")}` : "";
+window.renderUserPanel = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  const st = $("#user-panel .up-status");
+  if (st && S.me) {
+    const line = statusLine(S.me);
+    st.innerHTML = line || `@${esc(S.me.username || "")}`;
+    st.classList.add("up-cs");
+    st.dataset.tip = line ? "Change custom status" : "Set a custom status";
+  }
+  return r;
+})(renderUserPanel);
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#user-panel .up-cs") || e.target.closest("[data-set-status]")) {
+    e.stopPropagation();
+    e.preventDefault();
+    statusModal();
+  }
+}, true);
+function statusModal() {
+  closePopovers();
+  const me = S.me || {};
+  let emoji = me.status_emoji || "";
+  const node = el(`<div class="modal"><button class="icon-btn x" data-close>${icon("x")}</button>
+    <h2>Set a custom status</h2><p class="lead">Shows on your profile and in member lists.</p>
+    <form id="cs-form" autocomplete="off">
+      <div class="cs-row"><button type="button" class="cs-pick" id="cs-pick" data-tip="Pick an emoji">${emoji ? esc(emoji) : icon("smile")}</button>
+        <input class="input" id="cs-text" maxlength="128" placeholder="What's happening?" value="${esc(me.status_text || "")}"></div>
+      <div class="cs-emojis" id="cs-emojis" hidden>${[...new Set([...QUICK, ...EMOJIS])].map((x) => `<button type="button" data-cse="${x}">${x}</button>`).join("")}</div>
+      <p class="auth-error" id="cs-err"></p>
+      <div class="btn-row"><button type="button" class="btn ghost" id="cs-clear" style="margin-right:auto">Clear Status</button><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
+    </form></div>`);
+  const { close } = openModal(node);
+  $$("[data-close]", node).forEach((b) => b.onclick = close);
+  $("#cs-pick", node).onclick = () => {
+    $("#cs-emojis", node).hidden = !$("#cs-emojis", node).hidden;
+  };
+  $("#cs-emojis", node).onclick = (e) => {
+    const b = e.target.closest("[data-cse]");
+    if (!b) return;
+    emoji = emoji === b.dataset.cse ? "" : b.dataset.cse;
+    $("#cs-pick", node).innerHTML = emoji ? esc(emoji) : icon("smile");
+    $("#cs-emojis", node).hidden = true;
+  };
+  setTimeout(() => $("#cs-text", node).focus(), 30);
+  const save = async (status) => {
+    try {
+      const p = await api("PUT", "profile", { displayName: me.display_name || "", username: me.username || "", pronouns: me.pronouns || "", bio: me.bio || "", status });
+      S.me = { ...S.me, ...p };
+      close();
+      renderUserPanel();
+      renderMembers();
+      toast(status.text || status.emoji ? "Custom status set" : "Custom status cleared", icon("smile"));
+    } catch (ex) {
+      $("#cs-err", node).textContent = ex.status === 0 ? "Couldn't reach EverGlow." : ex.message;
+    }
+  };
+  $("#cs-clear", node).onclick = () => save({ text: "", emoji: "" });
+  $("#cs-form", node).onsubmit = (e) => {
+    e.preventDefault();
+    save({ text: $("#cs-text", node).value.trim(), emoji });
+  };
+}
+window.renderMembers = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  const d = curServer();
+  if (d) $$("#members .mem[data-user]").forEach((n) => {
+    const m = d.members.find((x) => x.user_id === n.dataset.user);
+    const line = n.dataset.user === meId() ? statusLine(S.me) : statusLine(m);
+    if (!line) return;
+    const act = $(".mem-act", n);
+    if (act) {
+      act.innerHTML = line;
+      act.classList.add("mem-cs");
+    } else $(".mem-name", n)?.insertAdjacentHTML("afterend", `<div class="mem-act mem-cs">${line}</div>`);
+  });
+  return r;
+})(renderMembers);
+window.showProfile = ((orig) => function(id, ...a) {
+  const r = orig.call(this, id, ...a);
+  const card = $(".profile-card");
+  if (!card) return r;
+  const put = (p) => {
+    if (!card.isConnected || $(".pc-cs", card)) return;
+    const line = statusLine(p);
+    const at = $(".pc-name", card)?.parentElement;
+    if (!at) return;
+    if (line) at.insertAdjacentHTML("beforeend", `<div class="pc-cs">${line}</div>`);
+    else if (id === meId()) at.insertAdjacentHTML("beforeend", `<button type="button" class="pc-cs pc-cs-set" data-set-status>${icon("smile")} Set a custom status</button>`);
+  };
+  if (id === meId()) put(S.me);
+  else {
+    const p = S.pubProfiles?.[id] || curServer()?.members.find((x) => x.user_id === id);
+    if (p && "status_text" in p) put(p);
+    else api("GET", `users/${encodeURIComponent(id)}/profile`).then((x) => {
+      if (S.pubProfiles) S.pubProfiles[id] = { ...S.pubProfiles[id] || {}, ...x, at: Date.now() };
+      put(x);
+    }).catch(() => {
+    });
+  }
+  return r;
+})(showProfile);
+const BG_KEY = "everglow.bg", BG_OPTS = "everglow.bgOpts";
+function bgOpts() {
+  return { dim: 35, see: 25, blur: 0, ...lsGet(BG_OPTS, {}) };
+}
+function applyBackground() {
+  let img = null;
+  try {
+    img = localStorage.getItem(BG_KEY);
+  } catch {
+  }
+  const root = document.documentElement;
+  let layer = $("#app-bg");
+  if (!img) {
+    root.classList.remove("has-bg");
+    layer?.remove();
+    return;
+  }
+  const o = bgOpts();
+  if (!layer) {
+    layer = el('<div id="app-bg"><div class="bg-img"></div><div class="bg-dim"></div></div>');
+    document.body.prepend(layer);
+  }
+  $(".bg-img", layer).style.backgroundImage = `url("${img}")`;
+  $(".bg-img", layer).style.filter = o.blur ? `blur(${o.blur}px)` : "";
+  $(".bg-dim", layer).style.opacity = o.dim / 100;
+  root.style.setProperty("--bg-see", o.see + "%");
+  root.classList.add("has-bg");
+}
+function shrinkImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 2560 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k);
+      c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      let q = 0.88, out = c.toDataURL("image/jpeg", q);
+      while (out.length > 32e5 && q > 0.4) {
+        q -= 0.12;
+        out = c.toDataURL("image/jpeg", q);
+      }
+      res(out);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      rej(new Error("bad image"));
+    };
+    img.src = url;
+  });
+}
+function backgroundEditor(pane) {
+  if ($("#bg-box", pane)) return;
+  const o = bgOpts();
+  let has = false;
+  try {
+    has = !!localStorage.getItem(BG_KEY);
+  } catch {
+  }
+  const box = el(`<div id="bg-box"><h3 class="set-h">App Background</h3>
+    <div class="set-note">Put your own picture behind EverGlow. It's saved on this ${WEB ? "device" : "computer"} only.</div>
+    <div class="bg-row"><div class="bg-prev" id="bg-prev"></div>
+      <div class="bg-btns"><button type="button" class="btn primary" id="bg-pick">${has ? "Change Picture" : "Choose a Picture"}</button>
+      <button type="button" class="btn ghost" id="bg-rm" ${has ? "" : "hidden"}>Remove</button>
+      <input type="file" id="bg-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></div></div>
+    <div class="bg-sliders" ${has ? "" : "hidden"}>
+      <label class="bg-sl"><span>Darken</span><input type="range" min="0" max="85" value="${o.dim}" data-bgo="dim"><b>${o.dim}%</b></label>
+      <label class="bg-sl"><span>See-through panels</span><input type="range" min="0" max="70" value="${o.see}" data-bgo="see"><b>${o.see}%</b></label>
+      <label class="bg-sl"><span>Blur</span><input type="range" min="0" max="20" value="${o.blur}" data-bgo="blur"><b>${o.blur}px</b></label>
+    </div></div>`);
+  pane.appendChild(box);
+  const prev = () => {
+    let img = null;
+    try {
+      img = localStorage.getItem(BG_KEY);
+    } catch {
+    }
+    $("#bg-prev", box).style.backgroundImage = img ? `url("${img}")` : "";
+    $("#bg-prev", box).classList.toggle("empty", !img);
+  };
+  prev();
+  $("#bg-pick", box).onclick = () => $("#bg-file", box).click();
+  $("#bg-file", box).onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const data = await shrinkImage(f);
+      localStorage.setItem(BG_KEY, data);
+    } catch {
+      return toast("Couldn't use that picture", icon("x"));
+    }
+    applyBackground();
+    box.remove();
+    backgroundEditor(pane);
+  };
+  $("#bg-rm", box).onclick = () => {
+    try {
+      localStorage.removeItem(BG_KEY);
+    } catch {
+    }
+    applyBackground();
+    box.remove();
+    backgroundEditor(pane);
+  };
+  $$("[data-bgo]", box).forEach((r) => {
+    r.style.setProperty("--pct", (r.value - r.min) / (r.max - r.min) * 100 + "%");
+    r.oninput = () => {
+      const cur = bgOpts();
+      cur[r.dataset.bgo] = +r.value;
+      lsSet(BG_OPTS, cur);
+      r.nextElementSibling.textContent = r.value + (r.dataset.bgo === "blur" ? "px" : "%");
+      r.style.setProperty("--pct", (r.value - r.min) / (r.max - r.min) * 100 + "%");
+      applyBackground();
+    };
+  });
+}
+new MutationObserver(() => {
+  const grid = $(".settings .set-pane .theme-grid");
+  if (grid) backgroundEditor(grid.closest(".set-pane"));
+  addSettingsTabs();
+}).observe(document.getElementById("modal-root") || document.body, { childList: true, subtree: true });
+applyBackground();
+settings.userVol = settings.userVol || {};
+function tileUser(tile) {
+  return $(".av[data-user]", tile)?.dataset.user || null;
+}
+function applyUserVolumes() {
+  $$("#call-grid .tile").forEach((t) => {
+    const uid = tileUser(t), a = $("audio", t);
+    if (!a || !uid) return;
+    const v = settings.userVol[uid];
+    const want = v === void 0 ? 1 : v;
+    if (Math.abs(a.volume - want) > 1e-3) a.volume = want;
+  });
+}
+setInterval(() => {
+  if (window.CALL) applyUserVolumes();
+}, 1e3);
+function voiceSettingsModal() {
+  closePopovers();
+  const people = [...new Set($$("#call-grid .tile:not(.local):not(.screen)").map(tileUser).filter((u) => u && u !== meId()))];
+  const node = el(`<div class="modal vs-modal"><button class="icon-btn x" data-close>${icon("x")}</button>
+    <h2>Voice Settings</h2><p class="lead">Changes apply right away.</p>
+    <div class="vv-grid">
+      <label class="field"><span>Microphone</span><select class="input" id="vv-mic" disabled><option>Loading…</option></select></label>
+      <label class="field"><span>Speaker</span><select class="input" id="vv-spk" disabled><option>Loading…</option></select></label>
+      <label class="field" hidden><span>Camera</span><select class="input" id="vv-cam" disabled></select></label>
+    </div>
+    <div class="vv-test-row" hidden><button type="button" id="vv-test"></button><div id="vv-level"></div><button type="button" id="vv-play"></button></div>
+    <h3 class="set-h">People in this call</h3>
+    ${people.length ? people.map((u) => {
+    const v = Math.round((settings.userVol[u] ?? 1) * 100);
+    return `<div class="vs-person">${avatar(u, { status: false })}<span class="vs-name">${esc(user(u).name)}</span>
+        <input type="range" min="0" max="100" value="${v}" data-uvol="${esc(u)}"><b>${v}%</b></div>`;
+  }).join("") : '<div class="set-note">Nobody else is here yet.</div>'}
+    <div class="btn-row"><button type="button" class="btn ghost" id="vs-all" style="margin-right:auto">All Voice & Video Settings</button><button type="button" class="btn primary" data-close>Done</button></div></div>`);
+  let stop = () => {
+  };
+  const { close } = openModal(node, { onClose: () => stop() });
+  $$("[data-close]", node).forEach((b) => b.onclick = close);
+  stop = wireVoiceSettings(node);
+  $("#vs-all", node).onclick = () => {
+    close();
+    openSettings("voice");
+  };
+  $$("[data-uvol]", node).forEach((r) => {
+    r.style.setProperty("--pct", r.value + "%");
+    r.oninput = () => {
+      settings.userVol[r.dataset.uvol] = +r.value / 100;
+      saveSettings();
+      r.nextElementSibling.textContent = r.value + "%";
+      r.style.setProperty("--pct", r.value + "%");
+      applyUserVolumes();
+    };
+  });
+}
+window.renderVoicePanel = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  const leave = $('#voice-panel [data-action="voice-leave"]');
+  if (leave && !$("#voice-panel [data-vs]")) leave.insertAdjacentHTML("beforebegin", `<button class="icon-btn" data-vs data-tip="Voice Settings">${icon("sliders")}</button>`);
+  return r;
+})(renderVoicePanel);
+new MutationObserver(() => {
+  const bar = $("#call-root .call-bar");
+  if (bar && !$("[data-vs]", bar)) $("#call-end", bar)?.insertAdjacentHTML("beforebegin", `<button data-vs data-tip="Voice Settings">${icon("sliders")}</button>`);
+}).observe(document.getElementById("call-root") || document.body, { childList: true, subtree: true });
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-vs]")) {
+    e.stopPropagation();
+    voiceSettingsModal();
+  }
+}, true);
+const EVENT_THEMES = { rainbow: "🌈 Rainbow", christmas: "🎄 Christmas", halloween: "🎃 Halloween", valentines: "💘 Valentine's", galaxy: "🌌 Galaxy" };
+let liveTheme = null, liveMedia = null;
+const doneMedia = new Set(lsGet("everglow.liveDone", []));
+function applyLive(live) {
+  if (!live) return;
+  const theme = EVENT_THEMES[live.theme] ? live.theme : null;
+  if (theme !== liveTheme) {
+    const root = document.documentElement;
+    Object.keys(EVENT_THEMES).forEach((k) => root.classList.remove("event-" + k));
+    $("#ev-fx")?.remove();
+    liveTheme = theme;
+    if (theme) {
+      root.classList.add("event-" + theme);
+      if (theme === "christmas" || theme === "valentines" || theme === "galaxy") document.body.appendChild(el(`<div id="ev-fx" class="fx-${theme}"></div>`));
+    }
+  }
+  const m = live.media;
+  if (!m) {
+    if (liveMedia) stopLiveMedia();
+    return;
+  }
+  if (liveMedia?.id === m.id || doneMedia.has(m.id)) return;
+  playLiveMedia(m);
+}
+window.applyLive = applyLive;
+function markDone(id) {
+  doneMedia.add(id);
+  lsSet("everglow.liveDone", [...doneMedia].slice(-30));
+}
+function playLiveMedia(m) {
+  stopLiveMedia();
+  liveMedia = m;
+  const video = m.type !== "audio";
+  const node = el(video ? `<div id="live-media" class="lm-video"><video src="${esc(m.url)}" playsinline autoplay></video><button class="lm-x" data-tip="Close">${icon("x")}</button><button class="lm-tap" hidden>${icon("play")} Tap to play</button></div>` : `<div id="live-media" class="lm-audio"><span class="lm-eq"><i></i><i></i><i></i><i></i></span><span>Playing audio from EverGlow</span><audio src="${esc(m.url)}" autoplay></audio><button class="lm-tap" hidden>${icon("play")} Play</button><button class="lm-x" data-tip="Close">${icon("x")}</button></div>`);
+  document.body.appendChild(node);
+  const media = $("video, audio", node);
+  media.volume = 1;
+  if (settings.speakerId && media.setSinkId) media.setSinkId(settings.speakerId).catch(() => {
+  });
+  media.addEventListener("loadedmetadata", () => {
+    const at = (serverNow() - m.started_at) / 1e3;
+    if (at > 1.5 && isFinite(media.duration)) {
+      if (at >= media.duration) {
+        markDone(m.id);
+        return stopLiveMedia();
+      }
+      media.currentTime = at;
+    }
+  }, { once: true });
+  media.addEventListener("ended", () => {
+    markDone(m.id);
+    stopLiveMedia();
+  });
+  media.addEventListener("error", () => stopLiveMedia());
+  const tryPlay = () => media.play().then(() => {
+    $(".lm-tap", node).hidden = true;
+  }).catch((e) => {
+    if (e?.name === "NotAllowedError" && node.isConnected) $(".lm-tap", node).hidden = false;
+  });
+  tryPlay();
+  $(".lm-tap", node).onclick = tryPlay;
+  $(".lm-x", node).onclick = () => {
+    markDone(m.id);
+    stopLiveMedia();
+  };
+}
+function stopLiveMedia() {
+  const node = $("#live-media");
+  if (node) {
+    const media = $("video, audio", node);
+    try {
+      media.pause();
+      media.removeAttribute("src");
+      media.load();
+    } catch {
+    }
+    node.remove();
+  }
+  liveMedia = null;
+}
+setTimeout(() => {
+  if (S.me) api("GET", "live").then(applyLive).catch(() => {
+  });
+}, 2500);
+function addSettingsTabs() {
+  const nav = $(".settings-ov .set-nav > div");
+  if (!nav || !S.badgeAdmin || $('[data-xtab="admin"]', nav)) return;
+  const about = $('[data-tab="about"]', nav);
+  about?.insertAdjacentHTML("beforebegin", `<button class="set-tab" data-xtab="admin">${icon("sparkle")} Admin Tools</button>`);
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".set-nav [data-xtab]");
+  if (b) {
+    e.stopPropagation();
+    const ov = b.closest(".settings-ov");
+    $$(".set-tab", ov).forEach((x) => x.classList.toggle("active", x === b));
+    const content = $(".set-content", ov);
+    content.innerHTML = '<div class="set-pane" id="admin-pane"></div>';
+    adminPane($("#admin-pane", content));
+  }
+}, true);
+async function adminPane(pane) {
+  pane.innerHTML = `<h2>Admin Tools</h2>
+    <div class="set-note">Only EverGlow admins see this. Everything here affects everyone using EverGlow.</div>
+    <h3 class="set-h">${icon("megaphone")} Post an update</h3>
+    <div class="set-note" id="ad-ch">Finding the updates channel…</div>
+    <textarea class="input ad-text" id="ad-text" maxlength="2000" rows="5" placeholder="**EverGlow 1.9.0** is out! What's new: …"></textarea>
+    <div class="btn-row"><button type="button" class="btn primary" id="ad-post">Post as EverGlow Updates</button></div>
+    <h3 class="set-h">${icon("palette")} Live theme</h3>
+    <div class="set-note">Changes everyone's colors until you turn it off.</div>
+    <div class="ev-grid" id="ad-themes"><button type="button" data-evt="">None</button>${Object.entries(EVENT_THEMES).map(([k, l]) => `<button type="button" data-evt="${k}" class="ev-${k}">${l}</button>`).join("")}</div>
+    <h3 class="set-h">${icon("film")} Play a video or sound</h3>
+    <div class="set-note">Plays an MP4 full screen, or an MP3, for one person or everyone who has EverGlow open. They can close it.</div>
+    <div class="ad-media">
+      <button type="button" class="btn ghost" id="ad-file">Choose MP4 or MP3</button><span id="ad-fname" class="set-note">No file chosen</span>
+      <input type="file" id="ad-input" accept="video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav,.mp3,.m4a" hidden>
+    </div>
+    <div class="ad-target"><label><input type="radio" name="ad-to" value="all" checked> Everyone</label><label><input type="radio" name="ad-to" value="one"> One person</label>
+      <div class="ad-who" hidden><input class="input" id="ad-q" placeholder="Search by username"><div id="ad-res"></div></div></div>
+    <div class="btn-row"><span class="set-note" id="ad-now" style="margin-right:auto"></span><button type="button" class="btn danger" id="ad-stop" hidden>Stop</button><button type="button" class="btn primary" id="ad-play" disabled>Play</button></div>`;
+  let file = null, target = "all", who = null;
+  const refresh = async () => {
+    try {
+      const cur = await api("GET", "admin/live");
+      $$("#ad-themes [data-evt]", pane).forEach((b) => b.classList.toggle("on", (cur.theme?.theme || "") === b.dataset.evt));
+      const m = cur.media;
+      $("#ad-now", pane).textContent = m ? `Playing ${m.name || (m.type === "audio" ? "audio" : "a video")} for ${m.target === "all" ? "everyone" : user(m.target).name || "one person"}` : "";
+      $("#ad-stop", pane).hidden = !m;
+    } catch {
+    }
+  };
+  api("GET", "admin/announce").then((r) => {
+    $("#ad-ch", pane).innerHTML = r.channel ? `Posts in <b>#${esc(r.channel.name)}</b> in the EverGlow server.` : "Make a text channel called <b>updates</b> in the EverGlow server first.";
+  }).catch((e) => {
+    $("#ad-ch", pane).textContent = e.status === 404 ? "Admin tools need the updated EverGlow server." : e.message;
+  });
+  refresh();
+  $("#ad-post", pane).onclick = async () => {
+    const content = $("#ad-text", pane).value.trim();
+    if (!content) return;
+    if (!await confirmModal({ title: "Post this update?", body: "Everyone in the EverGlow server will see it in the updates channel.", confirm: "Post", danger: false })) return;
+    try {
+      const r = await api("POST", "admin/announce", { content });
+      $("#ad-text", pane).value = "";
+      toast(`Posted in #${esc(r.channel.name)}`, icon("megaphone"));
+    } catch (e) {
+      toast(esc(e.message), icon("x"));
+    }
+  };
+  $("#ad-themes", pane).onclick = async (e) => {
+    const b = e.target.closest("[data-evt]");
+    if (!b) return;
+    try {
+      await api("POST", "admin/live", { theme: b.dataset.evt || null });
+      applyLive({ theme: b.dataset.evt || null, media: liveMedia });
+      refresh();
+      toast(b.dataset.evt ? `${EVENT_THEMES[b.dataset.evt]} theme is on for everyone` : "Live theme turned off", icon("palette"));
+    } catch (ex) {
+      toast(esc(ex.message), icon("x"));
+    }
+  };
+  $("#ad-file", pane).onclick = () => $("#ad-input", pane).click();
+  $("#ad-input", pane).onchange = (e) => {
+    file = e.target.files[0] || null;
+    e.target.value = "";
+    $("#ad-fname", pane).textContent = file ? `${file.name} (${(file.size / 1048576).toFixed(1)} MB)` : "No file chosen";
+    $("#ad-play", pane).disabled = !file;
+  };
+  pane.addEventListener("change", (e) => {
+    if (e.target.name !== "ad-to") return;
+    target = e.target.value;
+    $(".ad-who", pane).hidden = target !== "one";
+  });
+  let qT = 0;
+  $("#ad-q", pane).oninput = (e) => {
+    clearTimeout(qT);
+    qT = setTimeout(async () => {
+      const q = e.target.value.trim();
+      if (!q) {
+        $("#ad-res", pane).innerHTML = "";
+        return;
+      }
+      const list = await api("GET", `admin/users?q=${encodeURIComponent(q)}`).catch(() => []);
+      list.forEach((u) => cacheUser(u.user_id, { name: u.display_name || u.username, username: u.username, pfp: u.pfp_url }));
+      $("#ad-res", pane).innerHTML = list.map((u) => `<button type="button" class="ad-u ${who === u.user_id ? "on" : ""}" data-who="${esc(u.user_id)}">${avatar(u.user_id, { status: false })}<span>${esc(u.display_name || u.username)} <small>@${esc(u.username || "")}</small></span></button>`).join("") || '<div class="set-note">Nobody found</div>';
+    }, 250);
+  };
+  $("#ad-res", pane).onclick = (e) => {
+    const b = e.target.closest("[data-who]");
+    if (!b) return;
+    who = b.dataset.who;
+    $$(".ad-u", pane).forEach((x) => x.classList.toggle("on", x === b));
+  };
+  $("#ad-play", pane).onclick = async () => {
+    if (!file) return;
+    if (target === "one" && !who) return toast("Pick who to play it for", icon("x"));
+    const btn = $("#ad-play", pane);
+    btn.disabled = true;
+    btn.textContent = "Uploading…";
+    const mime = file.type || (/\.mp3$/i.test(file.name) ? "audio/mpeg" : /\.m4a$/i.test(file.name) ? "audio/mp4" : "");
+    try {
+      const up = await EG.upload("attachment", new Uint8Array(await file.arrayBuffer()), mime);
+      if (!up.ok || !up.data?.url) throw new Error(up.status === 413 ? "That file is over 25 MB" : up.error || `Upload failed (${up.status})`);
+      await api("POST", "admin/live", { media: { url: up.data.url, type: mime.startsWith("audio/") ? "audio" : "video", target: target === "one" ? who : "all", name: file.name } });
+      toast(`Playing for ${target === "one" ? esc(user(who).name) : "everyone"}`, icon("film"));
+      refresh();
+    } catch (ex) {
+      toast(esc(ex.message), icon("x"));
+    }
+    btn.disabled = false;
+    btn.textContent = "Play";
+  };
+  $("#ad-stop", pane).onclick = async () => {
+    try {
+      await api("POST", "admin/live", { media: null });
+      stopLiveMedia();
+      refresh();
+      toast("Stopped", icon("x"));
+    } catch (ex) {
+      toast(esc(ex.message), icon("x"));
+    }
+  };
+}

@@ -33,7 +33,11 @@ const PERM_INFO = [
 ];
 const srvData = (serverId) => S.srv[serverId || S.view.serverId];
 const canIn = (d, perm) => !!d && ((d.my_perms ?? (d.server?.owner_id === meId() ? 1023 : 896)) & perm) === perm;
-const canHere = (perm) => canIn(curServer(), perm);
+const chanPerms = (d, chId) => d?.channels?.find((c) => c.id === chId)?.my_perms;
+const canHere = (perm) => {
+  const p = S.view.kind === "channel" ? chanPerms(curServer(), S.view.convId) : void 0;
+  return p !== void 0 ? (p & perm) === perm : canIn(curServer(), perm);
+};
 const managesAny = (d) => canIn(d, PERM.MANAGE_SERVER) || canIn(d, PERM.MANAGE_ROLES) || canIn(d, PERM.KICK) || canIn(d, PERM.BAN) || canIn(d, PERM.MANAGE_CHANNELS);
 function memberOf(d, uid) {
   return d?.members.find((m) => m.user_id === uid);
@@ -715,11 +719,13 @@ function channelModal(serverId, channelId, type = "text", catId) {
     <form id="ch-form" autocomplete="off">
       <label class="field"><span>Channel name</span><div class="hash-input"><span id="ch-ico"></span><input class="input" id="ch-name" maxlength="32" value="${esc(c ? c.name : "")}"></div></label>
       ${cats.length ? `<label class="field"><span>Category</span><select class="input" id="ch-cat"><option value="">No category</option>${cats.map((k) => `<option value="${esc(k.id)}" ${k.id === category ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select></label>` : ""}
+      ${c ? channelSettingsHTML(d, c, type) : ""}
       <p class="auth-error" id="ch-err"></p>
       <div class="btn-row">${c ? '<button type="button" class="btn danger" id="ch-del" style="margin-right:auto">Delete Channel</button>' : ""}<button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" id="ch-go"></button></div>
     </form></div>`);
   const { close } = openModal(node);
   $$("[data-close]", node).forEach((b) => b.onclick = close);
+  wireChannelSettings(node);
   const inp = $("#ch-name", node);
   const setType = (t) => {
     type = t;
@@ -746,7 +752,7 @@ function channelModal(serverId, channelId, type = "text", catId) {
     e.preventDefault();
     const category_id = $("#ch-cat", node)?.value || null;
     try {
-      const r = c ? await api("PUT", `channels/${encodeURIComponent(c.id)}`, { name: inp.value, category_id }) : await api("POST", `servers/${encodeURIComponent(serverId)}/channels`, { name: inp.value, type, category_id });
+      const r = c ? await api("PUT", `channels/${encodeURIComponent(c.id)}`, { name: inp.value, category_id, ...channelSettingsValue(node, type) }) : await api("POST", `servers/${encodeURIComponent(serverId)}/channels`, { name: inp.value, type, category_id });
       close();
       await refreshServer(serverId).catch(() => {
       });
@@ -779,6 +785,51 @@ function channelModal(serverId, channelId, type = "text", catId) {
       $("#ch-err", node).textContent = ex.message;
     }
   };
+}
+const SLOWMODES = [[0, "Off"], [5, "5 seconds"], [10, "10 seconds"], [30, "30 seconds"], [60, "1 minute"], [300, "5 minutes"], [900, "15 minutes"], [3600, "1 hour"]];
+function channelSettingsHTML(d, c, type) {
+  const perm = type === "voice" ? PERM.CONNECT : PERM.SEND;
+  const ovs = c.overrides || [];
+  const stateOf = (id) => {
+    const o = ovs.find((x) => x.target_id === id);
+    return !o ? "" : o.deny & perm ? "deny" : o.allow & perm ? "allow" : "";
+  };
+  const row = (id, label, color) => `<div class="cp-row" data-cp="${esc(id)}" data-state="${stateOf(id)}"><span class="cp-name" ${color ? `style="color:${esc(color)}"` : ""}>${label}</span>
+    <div class="cp-seg"><button type="button" data-v="deny" data-tip="Not allowed">${icon("x")}</button><button type="button" data-v="" data-tip="Use the role's setting">/</button><button type="button" data-v="allow" data-tip="Allowed">${icon("check")}</button></div></div>`;
+  return `<div class="ch-set">
+    ${type === "voice" ? `<label class="field"><span>User limit</span><div class="cl-row"><input type="range" min="0" max="99" value="${c.user_limit || 0}" id="ch-limit"><b id="ch-limit-l">${c.user_limit ? c.user_limit + " people" : "No limit"}</b></div></label>` : `<label class="field"><span>Topic</span><input class="input" id="ch-topic" maxlength="300" placeholder="Let everyone know what this channel is for" value="${esc(c.topic || "")}"></label>
+         <label class="field"><span>Slowmode</span><select class="input" id="ch-slow">${SLOWMODES.map(([v, l]) => `<option value="${v}" ${(c.slowmode || 0) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`}
+    <div class="field"><span>${type === "voice" ? "Who can join" : "Who can send messages"}</span>
+      <div class="cp-list">${row("everyone", "@everyone")}${(d.roles || []).map((r) => row(r.id, esc(r.name), r.color)).join("")}</div>
+      <div class="set-note">✕ takes it away in this channel, ✓ allows it, / follows the server's role settings. Owners and Administrators can always ${type === "voice" ? "join" : "send"}.</div></div></div>`;
+}
+function wireChannelSettings(node) {
+  $$(".cp-row", node).forEach((r) => {
+    const paint = () => $$(".cp-seg button", r).forEach((b) => b.classList.toggle("on", b.dataset.v === r.dataset.state));
+    paint();
+    $(".cp-seg", r).onclick = (e) => {
+      const b = e.target.closest("[data-v]");
+      if (b) {
+        r.dataset.state = b.dataset.v;
+        paint();
+      }
+    };
+  });
+  const lim = $("#ch-limit", node);
+  if (lim) {
+    const show = () => {
+      $("#ch-limit-l", node).textContent = +lim.value ? lim.value + (+lim.value === 1 ? " person" : " people") : "No limit";
+      lim.style.setProperty("--pct", lim.value / 99 * 100 + "%");
+    };
+    lim.oninput = show;
+    show();
+  }
+}
+function channelSettingsValue(node, type) {
+  if (!$(".ch-set", node)) return {};
+  const perm = type === "voice" ? PERM.CONNECT : PERM.SEND;
+  const overrides = $$(".cp-row", node).filter((r) => r.dataset.state).map((r) => ({ target_id: r.dataset.cp, allow: r.dataset.state === "allow" ? perm : 0, deny: r.dataset.state === "deny" ? perm : 0 }));
+  return type === "voice" ? { user_limit: +$("#ch-limit", node).value, overrides } : { topic: $("#ch-topic", node).value, slowmode: +$("#ch-slow", node).value, overrides };
 }
 function toggleServerMenu() {
   if ($(".dropdown.srv-menu")) return closePopovers();
@@ -1830,6 +1881,7 @@ async function syncTick() {
     return;
   }
   if (r.now) S.clockSkew = r.now - Date.now();
+  if (r.live !== void 0) window.applyLive?.(r.live);
   if (r.timeout && (!S.timeout || S.timeout.until !== r.timeout.until || S.timeout.reason !== r.timeout.reason)) setTimedOut(r.timeout);
   else if (!r.timeout && S.timeout) setTimedOut(null);
   if (S.timeout) return;
