@@ -6111,3 +6111,7 @@ html.reduced-motion #ev-fx {
 .me-hint .link-btn {
   font-size: 12px;
 }
+.profile-card.pc-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}

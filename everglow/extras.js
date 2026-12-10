@@ -1119,3 +1119,28 @@ window.renderThread = ((orig) => function(...a) {
   if (editing && editing.convId !== S.view.convId) editing = null;
   return orig.apply(this, a);
 })(renderThread);
+const PC_GAP = 10;
+function fitCard(card) {
+  if (!card.isConnected) return;
+  const topMin = (document.getElementById("titlebar")?.offsetHeight || 0) + 8;
+  const room = innerHeight - topMin - PC_GAP;
+  card.style.maxHeight = room + "px";
+  card.classList.toggle("pc-scroll", card.scrollHeight > room + 1);
+  const r = card.getBoundingClientRect();
+  let top = r.top;
+  if (r.bottom > innerHeight - PC_GAP) top = innerHeight - PC_GAP - r.height;
+  if (top < topMin) top = topMin;
+  if (Math.abs(top - r.top) > 0.5) card.style.top = top + "px";
+  if (r.right > innerWidth - PC_GAP) card.style.left = Math.max(PC_GAP, innerWidth - PC_GAP - r.width) + "px";
+}
+const pcObserver = new ResizeObserver((list) => list.forEach((entry) => fitCard(entry.target)));
+new MutationObserver((muts) => {
+  for (const m of muts) for (const n of m.addedNodes) {
+    if (n.nodeType !== 1 || !n.classList.contains("profile-card")) continue;
+    pcObserver.observe(n);
+    fitCard(n);
+    for (const ms of [60, 300, 1e3, 2500]) setTimeout(() => fitCard(n), ms);
+    n.addEventListener("load", () => fitCard(n), true);
+  }
+}).observe(document.body, { childList: true });
+addEventListener("resize", () => $$(".profile-card").forEach(fitCard));
