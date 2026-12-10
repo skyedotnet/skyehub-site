@@ -488,21 +488,22 @@ function statusModal() {
     <form id="cs-form" autocomplete="off">
       <div class="cs-row"><button type="button" class="cs-pick" id="cs-pick" data-tip="Pick an emoji">${emoji ? esc(emoji) : icon("smile")}</button>
         <input class="input" id="cs-text" maxlength="128" placeholder="What's happening?" value="${esc(me.status_text || "")}"></div>
-      <div class="cs-emojis" id="cs-emojis" hidden>${[...new Set([...QUICK, ...EMOJIS])].map((x) => `<button type="button" data-cse="${x}">${x}</button>`).join("")}</div>
+      <div class="cs-emojis" id="cs-emojis" hidden></div>
       <p class="auth-error" id="cs-err"></p>
       <div class="btn-row"><button type="button" class="btn ghost" id="cs-clear" style="margin-right:auto">Clear Status</button><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
     </form></div>`);
   const { close } = openModal(node);
   $$("[data-close]", node).forEach((b) => b.onclick = close);
-  $("#cs-pick", node).onclick = () => {
-    $("#cs-emojis", node).hidden = !$("#cs-emojis", node).hidden;
-  };
-  $("#cs-emojis", node).onclick = (e) => {
-    const b = e.target.closest("[data-cse]");
-    if (!b) return;
-    emoji = emoji === b.dataset.cse ? "" : b.dataset.cse;
+  const box = $("#cs-emojis", node);
+  box.appendChild(emojiPicker((e) => {
+    emoji = emoji === e ? "" : e;
     $("#cs-pick", node).innerHTML = emoji ? esc(emoji) : icon("smile");
-    $("#cs-emojis", node).hidden = true;
+    box.hidden = true;
+  }));
+  box.addEventListener("ep-close", () => box.hidden = true);
+  $("#cs-pick", node).onclick = () => {
+    box.hidden = !box.hidden;
+    if (!box.hidden) $(".ep-search input", box)?.focus();
   };
   setTimeout(() => $("#cs-text", node).focus(), 30);
   const save = async (status) => {
@@ -1145,3 +1146,134 @@ new MutationObserver((muts) => {
   }
 }).observe(document.body, { childList: true });
 addEventListener("resize", () => $$(".profile-card").forEach(fitCard));
+const EP_GROUPS = (typeof EMOJI_DATA !== "undefined" ? EMOJI_DATA : []).map(([name, tab, lines]) => ({
+  name,
+  tab,
+  list: lines.split("\n").map((l) => {
+    const i = l.indexOf("	");
+    return { e: l.slice(0, i), n: l.slice(i + 1) };
+  })
+}));
+const EP_ALL = EP_GROUPS.flatMap((g) => g.list);
+const EP_NAME = new Map(EP_ALL.map((x) => [x.e, x.n]));
+const RECENT_KEY = "everglow.recentEmoji";
+const recentEmoji = () => lsGet(RECENT_KEY, []).filter((e) => EP_NAME.has(e) || QUICK.includes(e));
+function useEmoji(e) {
+  lsSet(RECENT_KEY, [e, ...recentEmoji().filter((x) => x !== e)].slice(0, 32));
+}
+function emojiPicker(onPick, { title = "" } = {}) {
+  const recent = recentEmoji();
+  const groups = [{ name: "Frequently Used", tab: "🕘", list: (recent.length ? recent : QUICK).map((e) => ({ e, n: EP_NAME.get(e) || "" })) }, ...EP_GROUPS];
+  const btn = (x) => `<button type="button" class="ep-e" data-pick="${x.e}" aria-label="${esc(x.n)}">${x.e}</button>`;
+  const node = el(`<div class="ep">
+    <div class="ep-top">${title ? `<div class="ep-title">${esc(title)}</div>` : ""}<div class="ep-search">${icon("search")}<input type="text" placeholder="Search emoji" spellcheck="false" autocomplete="off"></div></div>
+    <div class="ep-tabs">${groups.map((g, i) => `<button type="button" data-ep-tab="${i}" data-tip="${esc(g.name)}">${g.tab}</button>`).join("")}</div>
+    <div class="ep-grid">${groups.map((g, i) => `<div class="ep-sec" data-ep-sec="${i}"><div class="ep-h">${esc(g.name)}</div><div class="ep-row">${g.list.map(btn).join("")}</div></div>`).join("")}
+      <div class="ep-sec ep-results" hidden><div class="ep-h">Results</div><div class="ep-row"></div><div class="ep-none" hidden>No emoji found</div></div></div>
+    <div class="ep-foot"><span class="ep-big">${groups[0].list[0]?.e || "😀"}</span><span class="ep-name">Pick an emoji</span></div></div>`);
+  const input = $(".ep-search input", node), grid = $(".ep-grid", node), res = $(".ep-results", node);
+  let first = null;
+  const search = () => {
+    const words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    $$(".ep-sec:not(.ep-results)", node).forEach((s) => s.hidden = words.length > 0);
+    $(".ep-tabs", node).classList.toggle("dim", words.length > 0);
+    res.hidden = !words.length;
+    if (!words.length) {
+      first = null;
+      return;
+    }
+    const hits = EP_ALL.filter((x) => words.every((w) => x.n.includes(w))).slice(0, 400);
+    const w0 = words[0];
+    const score = (n) => n === w0 ? 0 : n.split(/[\s:-]+/).includes(w0) ? 1 : n.startsWith(w0) || n.includes(" " + w0) ? 2 : 3;
+    hits.sort((a, b) => score(a.n) - score(b.n) || a.n.length - b.n.length);
+    $(".ep-row", res).innerHTML = hits.map(btn).join("");
+    $(".ep-none", res).hidden = hits.length > 0;
+    first = hits[0]?.e || null;
+    grid.scrollTop = 0;
+  };
+  const pick = (e) => {
+    useEmoji(e);
+    onPick(e);
+  };
+  input.addEventListener("input", search);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (first) pick(first);
+    }
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      if (input.value) {
+        input.value = "";
+        search();
+      } else node.dispatchEvent(new CustomEvent("ep-close", { bubbles: true }));
+    }
+  });
+  node.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pick]");
+    if (b) {
+      e.stopPropagation();
+      return pick(b.dataset.pick);
+    }
+    const t = e.target.closest("[data-ep-tab]");
+    if (t) {
+      e.stopPropagation();
+      if (input.value) {
+        input.value = "";
+        search();
+      }
+      const sec = $(`[data-ep-sec="${t.dataset.epTab}"]`, node);
+      grid.scrollTop = sec.offsetTop - grid.offsetTop;
+    }
+  });
+  node.addEventListener("mouseover", (e) => {
+    const b = e.target.closest("[data-pick]");
+    if (!b) return;
+    $(".ep-big", node).textContent = b.dataset.pick;
+    $(".ep-name", node).textContent = b.getAttribute("aria-label") || "";
+  });
+  grid.addEventListener("scroll", () => {
+    let cur = 0;
+    $$(".ep-sec:not(.ep-results)", node).forEach((s, i) => {
+      if (s.offsetTop - grid.offsetTop <= grid.scrollTop + 8) cur = i;
+    });
+    $$("[data-ep-tab]", node).forEach((b, i) => b.classList.toggle("on", i === cur));
+  }, { passive: true });
+  $('[data-ep-tab="0"]', node).classList.add("on");
+  return node;
+}
+function floatPicker(anchor, onPick, opts) {
+  closePopovers();
+  const pop = el('<div class="emoji-pop ep-pop"></div>');
+  const close = () => pop.remove();
+  pop.appendChild(emojiPicker((e) => {
+    if (onPick(e) !== false) close();
+  }, opts));
+  pop.addEventListener("ep-close", close);
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+  pop.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : Math.max(8, Math.min(innerHeight - h - 8, r.bottom + 8))) + "px";
+  if (!document.documentElement.classList.contains("mobile")) setTimeout(() => $(".ep-search input", pop)?.focus(), 0);
+  return pop;
+}
+window.toggleEmojiPicker = function() {
+  if ($(".ep-pop.for-input")) return closePopovers();
+  const anchor = $("#cmp-emoji") || $("#composer");
+  const pop = floatPicker(anchor, (emoji) => {
+    const inp = $("#input");
+    if (!inp) return;
+    const s = inp.selectionStart ?? inp.value.length;
+    inp.value = inp.value.slice(0, s) + emoji + inp.value.slice(inp.selectionEnd ?? s);
+    inp.setSelectionRange(s + emoji.length, s + emoji.length);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    if (typeof autosize === "function") autosize();
+    return false;
+  });
+  pop.classList.add("for-input");
+};
+reactPicker = function(msgId, anchor) {
+  floatPicker(anchor, (e) => {
+    toggleReaction(msgId, e);
+  }, { title: "Add a reaction" });
+};

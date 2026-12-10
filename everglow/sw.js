@@ -1,4 +1,4 @@
-const CACHE = "everglow-1.9.4";
+const CACHE = "everglow-1.9.5";
 const SHELL = [
   "./",
   "index.html",
@@ -8,6 +8,7 @@ const SHELL = [
   "features.js",
   "social.js",
   "extras.js",
+  "emoji-data.js",
   "web-bridge.js",
   "mobile.js",
   "vendor/stream-video.js",

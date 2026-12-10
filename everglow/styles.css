@@ -6162,3 +6162,186 @@ html.reduced-motion #ev-fx {
   overflow-y: auto;
   scrollbar-width: thin;
 }
+.ep-pop {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  z-index: 3000;
+  display: block;
+  width: 352px;
+  max-width: calc(100vw - 16px);
+  padding: 0;
+  overflow: hidden;
+  transform-origin: bottom right;
+}
+.ep {
+  display: flex;
+  flex-direction: column;
+  height: 420px;
+  max-height: calc(100vh - 90px);
+}
+.ep-top {
+  padding: 10px 10px 6px;
+}
+.ep-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--text-muted);
+  margin: 0 2px 8px;
+}
+.ep-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+}
+.ep-search:focus-within {
+  border-color: var(--accent);
+}
+.ep-search .i,
+.ep-search svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  flex: none;
+}
+.ep-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.ep-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.ep-tabs button {
+  flex: 1;
+  border: 0;
+  background: none;
+  font-size: 17px;
+  padding: 5px 0;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: .55;
+  filter: grayscale(.6);
+  transition: opacity .12s, background .12s;
+}
+.ep-tabs button:hover {
+  opacity: 1;
+  filter: none;
+  background: var(--bg-3);
+}
+.ep-tabs button.on {
+  opacity: 1;
+  filter: none;
+  background: var(--bg-2);
+}
+.ep-tabs.dim button {
+  opacity: .35;
+}
+.ep-grid {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 8px 8px;
+  position: relative;
+  scrollbar-width: thin;
+}
+.ep-sec[hidden] {
+  display: none;
+}
+.ep-h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 4px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--text-muted);
+  background: var(--bg-1);
+}
+.ep-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+}
+.ep-pop .ep-e,
+.cs-emojis .ep-e {
+  border: 0;
+  background: none;
+  font-size: 24px;
+  line-height: 1;
+  height: 38px;
+  padding: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background .1s, transform .1s;
+}
+.ep-pop .ep-e:hover,
+.cs-emojis .ep-e:hover {
+  background: var(--bg-3);
+  transform: scale(1.12);
+}
+.ep-none {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.ep-none[hidden] {
+  display: none;
+}
+.ep-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-2);
+  min-height: 40px;
+}
+.ep-big {
+  font-size: 26px;
+  line-height: 1;
+}
+.ep-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-transform: capitalize;
+}
+.cs-emojis:has(.ep) {
+  display: block;
+  padding: 0;
+  max-height: none;
+  overflow: hidden;
+}
+.cs-emojis .ep {
+  height: 300px;
+}
+.cs-emojis .ep-h {
+  background: var(--bg-0);
+}
+.cs-emojis .ep-search {
+  background: var(--bg-1);
+}
+.cs-emojis[hidden] {
+  display: none;
+}
