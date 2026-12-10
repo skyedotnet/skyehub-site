@@ -544,11 +544,12 @@ window.showProfile = ((orig) => function(id, ...a) {
   if (!card) return r;
   const put = (p) => {
     if (!card.isConnected || $(".pc-cs", card)) return;
-    const line = statusLine(p);
-    const at = $(".pc-name", card)?.parentElement;
-    if (!at) return;
-    if (line) at.insertAdjacentHTML("beforeend", `<div class="pc-cs">${line}</div>`);
-    else if (id === meId()) at.insertAdjacentHTML("beforeend", `<button type="button" class="pc-cs pc-cs-set" data-set-status>${icon("smile")} Set a custom status</button>`);
+    const line = statusLine(p), mine = id === meId();
+    const body = $(".pc-body", card);
+    if (!body || !line && !mine) return;
+    const tag = mine ? 'button type="button" data-set-status data-tip="' + (line ? "Change status" : "Set a custom status") + '"' : "div";
+    const html = line ? `<span class="cs-t">${line}</span>` : `${icon("smilePlus")}<span>Add status</span>`;
+    body.insertAdjacentHTML("afterbegin", `<${tag} class="pc-cs ${mine ? "mine" : ""} ${line ? "" : "empty"}">${html}</${mine ? "button" : "div"}>`);
   };
   if (id === meId()) put(S.me);
   else {

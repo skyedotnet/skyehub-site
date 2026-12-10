@@ -5427,32 +5427,68 @@ a.sp-title[href]:hover {
   max-width: 160px;
   white-space: nowrap;
 }
-.pc-cs {
-  margin-top: 6px;
-  font-size: 13.5px;
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
+.pc-body {
+  position: relative;
 }
-.pc-cs-set {
-  display: inline-flex;
+.pc-cs {
+  position: absolute;
+  z-index: 3;
+  left: 104px;
+  bottom: calc(100% + 8px);
+  max-width: calc(100% - 116px);
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px dashed var(--border);
-  background: none;
-  color: var(--text-muted);
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 14px;
+  background: var(--bg-0);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
   font: inherit;
   font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pc-cs .cs-t {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pc-cs::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  bottom: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: inherit;
+  border: 1px solid var(--border);
+}
+button.pc-cs {
   cursor: pointer;
+  transition: border-color .15s, transform .15s;
 }
-.pc-cs-set:hover {
-  color: var(--text);
+button.pc-cs:hover {
   border-color: var(--accent);
+  transform: translateY(-1px);
 }
-.pc-cs-set .i {
+.pc-cs.empty {
+  display: flex;
+  color: var(--text-muted);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--bg-0) 85%, transparent);
+}
+.pc-cs.empty:hover {
+  color: var(--text);
+}
+.pc-cs .i {
   width: 15px;
   height: 15px;
+  flex: none;
 }
 .cs-row {
   display: flex;
