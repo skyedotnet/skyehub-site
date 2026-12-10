@@ -2,6 +2,9 @@
   display: none;
 }
 @media (max-width: 760px) {
+  :root {
+    --m-top: calc(env(safe-area-inset-top) + 20px);
+  }
   html,
   body {
     overscroll-behavior: none;
@@ -17,7 +20,7 @@
   }
   #app {
     inset: 0;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding: var(--m-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     grid-template-columns: 68px minmax(0, 1fr);
   }
   #sidebar {
@@ -30,7 +33,7 @@
     position: fixed;
     inset: 0;
     z-index: 50;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding: var(--m-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--bg-2);
     border-top: 0;
     transform: translateX(100%);
@@ -101,7 +104,7 @@
     z-index: 60;
     width: min(280px, 85vw);
     opacity: 1;
-    padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 16px);
+    padding: calc(var(--m-top) + 4px) 8px calc(env(safe-area-inset-bottom) + 16px);
     box-shadow: var(--shadow);
     transform: translateX(105%);
     visibility: hidden;
@@ -127,7 +130,7 @@
   }
   .overlay.settings-ov {
     top: 0;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--m-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
   .settings {
@@ -197,7 +200,7 @@
   }
   .call {
     inset: 0;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--m-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
   .call-grid {
