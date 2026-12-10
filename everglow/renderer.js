@@ -2166,7 +2166,7 @@ function openSettings(tab = "account") {
     about: () => `<h2>About EverGlow</h2>
       <div class="account-card" style="padding:20px;display:flex;gap:16px;align-items:center">
         <div class="welcome-icon logo-badge" style="margin:0">${LOGO}</div>
-        <div><div class="pc-name" style="margin:0">EverGlow for ${WEB ? "Web" : "Desktop"}</div><div class="pc-sub">Version 1.7.10${WEB ? "" : ` · Electron ${navigator.userAgent.match(/Electron\/([\d.]+)/)?.[1] || ""}`}</div></div></div>
+        <div><div class="pc-name" style="margin:0">EverGlow for ${WEB ? "Web" : "Desktop"}</div><div class="pc-sub">Version 1.7.11${WEB ? "" : ` · Electron ${navigator.userAgent.match(/Electron\/([\d.]+)/)?.[1] || ""}`}</div></div></div>
       <p style="color:var(--text-muted);line-height:1.6">Your account, friends, messages and profile live on the EverGlow servers — the same ones the EverGlow mobile app uses — so everything stays in sync. Theme, sounds and other app settings are saved on this computer only.</p>`
   };
   const show = (t) => {

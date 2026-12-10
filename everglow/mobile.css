@@ -3,7 +3,7 @@
 }
 @media (max-width: 760px) {
   :root {
-    --m-top: calc(env(safe-area-inset-top) + 20px);
+    --m-top: calc(env(safe-area-inset-top) + 40px);
   }
   html,
   body {
