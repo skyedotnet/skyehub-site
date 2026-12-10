@@ -253,3 +253,36 @@
     top: -20px;
   }
 }
+@media (max-width: 760px) {
+  #messages {
+    overflow-x: hidden;
+  }
+  .m-swipe-reply {
+    position: absolute;
+    top: 50%;
+    right: -46px;
+    width: 32px;
+    height: 32px;
+    margin-top: -16px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--bg-3);
+    color: var(--text-muted);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      background .15s,
+      color .15s,
+      transform .15s;
+  }
+  .m-swipe-reply .i {
+    width: 17px;
+    height: 17px;
+  }
+  .m-swipe-reply.ready {
+    background: var(--accent);
+    color: var(--on-accent);
+    transform: scale(1.12);
+  }
+}
