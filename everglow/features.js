@@ -566,7 +566,13 @@ function renderServerSidebar() {
   const inVoice = (c) => (d.voice || []).filter((v) => v.channel_id === c.id);
   const speaking = CALL?.speaking || new Set();
   const drag = manage ? 'draggable="true"' : "";
-  const chanHTML = (c) => c.type === "voice" ? `<div class="ch voice ${CALL?.channelId === c.id ? "connected" : ""}" ${drag} data-dnd-ch="${esc(c.id)}" data-voice="${esc(c.id)}" data-tip="${CALL?.channelId === c.id ? "Open voice view" : "Join voice"}">${icon("speaker")}<span class="label">${esc(c.name)}</span>${edit(c)}</div>
+  const stageHTML = (c) => {
+    const all = inVoice(c), up = all.filter((v) => v.speaker), listening = all.length - up.length;
+    return `<div class="ch voice stage-ch ${CALL?.channelId === c.id ? "connected" : ""}" ${drag} data-dnd-ch="${esc(c.id)}" data-voice="${esc(c.id)}" data-tip="${CALL?.channelId === c.id ? "Open stage" : "Join stage"}">${icon("stage")}<span class="label">${esc(c.name)}</span>${edit(c)}</div>
+      ${up.map((v) => `<div class="vc-user ${speaking.has(v.user_id) ? "speaking" : ""}" data-user="${esc(v.user_id)}">${avatar(v.user_id, { status: false })}<span>${esc(user(v.user_id).name)}</span>${v.muted ? icon("micOff", "vc-muted") : ""}</div>`).join("")}
+      ${listening ? `<div class="vc-listen">${icon("headphones")} ${listening} listening</div>` : ""}`;
+  };
+  const chanHTML = (c) => c.type === "voice" && c.stage ? stageHTML(c) : c.type === "voice" ? `<div class="ch voice ${CALL?.channelId === c.id ? "connected" : ""}" ${drag} data-dnd-ch="${esc(c.id)}" data-voice="${esc(c.id)}" data-tip="${CALL?.channelId === c.id ? "Open voice view" : "Join voice"}">${icon("speaker")}<span class="label">${esc(c.name)}</span>${edit(c)}</div>
       ${inVoice(c).map((v) => `<div class="vc-user ${speaking.has(v.user_id) ? "speaking" : ""}" data-user="${esc(v.user_id)}">${avatar(v.user_id, { status: false })}<span>${esc(user(v.user_id).name)}</span>${CALL?.channelId === c.id && CALL.cams?.has(v.user_id) ? icon("video", "vc-muted") : ""}${CALL?.channelId === c.id && CALL.live?.has(v.user_id) ? '<span class="live-tag">LIVE</span>' : ""}${v.muted ? icon("micOff", "vc-muted") : ""}</div>`).join("")}` : `<div class="ch ${c.id === S.view.convId ? "active" : ""}" ${drag} data-dnd-ch="${esc(c.id)}" data-channel="${esc(c.id)}">${icon("hash")}<span class="label">${esc(c.name)}</span>${edit(c)}</div>`;
   const cats = d.categories || [];
   const byPos = (a, b) => a.position - b.position || a.created_at - b.created_at;
@@ -711,11 +717,12 @@ function categoryModal(serverId, catId) {
 function channelModal(serverId, channelId, type = "text", catId) {
   const d = S.srv[serverId], c = channelId ? d?.channels.find((x) => x.id === channelId) : null;
   if (c) type = c.type === "voice" ? "voice" : "text";
+  const isStage = () => c ? !!c.stage : type === "stage";
   const cats = d?.categories || [];
-  let category = c ? c.category_id || "" : catId || (cats.length ? (cats.find((k) => /voice/i.test(k.name) === (type === "voice")) || cats[0]).id : "");
+  let category = c ? c.category_id || "" : catId || (cats.length ? (cats.find((k) => /voice|stage/i.test(k.name) === (type !== "text")) || cats[0]).id : "");
   const node = el(`<div class="modal"><button class="icon-btn x" data-close>${icon("x")}</button>
     <h2>${c ? "Edit channel" : "Create channel"}</h2><p class="lead">${c ? esc((type === "voice" ? "" : "#") + c.name) : `in ${esc(d?.server.name || "")}`}</p>
-    ${c ? "" : `<div class="seg srv-seg"><button type="button" data-t="text">${icon("hash")} Text</button><button type="button" data-t="voice">${icon("speaker")} Voice</button></div>`}
+    ${c ? "" : `<div class="seg srv-seg"><button type="button" data-t="text">${icon("hash")} Text</button><button type="button" data-t="voice">${icon("speaker")} Voice</button><button type="button" data-t="stage">${icon("stage")} Stage</button></div><p class="set-note ch-type-note" id="ch-type-note"></p>`}
     <form id="ch-form" autocomplete="off">
       <label class="field"><span>Channel name</span><div class="hash-input"><span id="ch-ico"></span><input class="input" id="ch-name" maxlength="32" value="${esc(c ? c.name : "")}"></div></label>
       ${cats.length ? `<label class="field"><span>Category</span><select class="input" id="ch-cat"><option value="">No category</option>${cats.map((k) => `<option value="${esc(k.id)}" ${k.id === category ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select></label>` : ""}
@@ -730,9 +737,17 @@ function channelModal(serverId, channelId, type = "text", catId) {
   const setType = (t) => {
     type = t;
     $$(".srv-seg button", node).forEach((b) => b.classList.toggle("on", b.dataset.t === t));
-    $("#ch-ico", node).innerHTML = icon(t === "voice" ? "speaker" : "hash");
-    inp.placeholder = t === "voice" ? "Hangout" : "new-channel";
-    $("#ch-go", node).textContent = c ? "Save" : t === "voice" ? "Create Voice Channel" : "Create Channel";
+    $("#ch-ico", node).innerHTML = icon(isStage() ? "stage" : t === "voice" ? "speaker" : "hash");
+    inp.placeholder = t === "stage" ? "Town Hall" : t === "voice" ? "Hangout" : "new-channel";
+    $("#ch-go", node).textContent = c ? "Save" : t === "stage" ? "Create Stage" : t === "voice" ? "Create Voice Channel" : "Create Channel";
+    const note = $("#ch-type-note", node);
+    if (note) note.textContent = t === "stage" ? "Speakers talk to a listening audience. Listeners raise their hand to ask to speak, and moderators (people who can manage channels) bring them up." : t === "voice" ? "Hang out together with voice, video and screen share." : "Send messages, images, GIFs, polls and more.";
+    const sel = $("#ch-cat", node);
+    if (!c && sel && !sel.dataset.touched) {
+      const want = cats.find((k) => /voice|stage/i.test(k.name) === (t !== "text"));
+      if (want) sel.value = want.id;
+      sel.onchange = () => sel.dataset.touched = "1";
+    }
     if (t === "text") inp.value = inp.value.toLowerCase().replace(/\s/g, "-");
     setTimeout(() => inp.focus(), 30);
   };
@@ -756,7 +771,7 @@ function channelModal(serverId, channelId, type = "text", catId) {
       close();
       await refreshServer(serverId).catch(() => {
       });
-      if (c || type === "voice") {
+      if (c || type !== "text") {
         renderSidebar();
         if (c && S.view.convId === c.id) renderThread();
         if (CALL?.channelId === c?.id && c) {
@@ -771,7 +786,7 @@ function channelModal(serverId, channelId, type = "text", catId) {
   const del = $("#ch-del", node);
   if (del) del.onclick = async () => {
     const label = (type === "voice" ? "" : "#") + c.name;
-    if (!await confirmModal({ title: `Delete ${esc(label)}?`, body: type === "voice" ? "Anyone in this voice channel will be disconnected." : "All messages in this channel will be deleted for everyone. This cannot be undone.", confirm: "Delete Channel" })) return;
+    if (!await confirmModal({ title: `Delete ${esc(label)}?`, body: type === "voice" ? `Anyone in this ${c.stage ? "stage" : "voice channel"} will be disconnected.` : "All messages in this channel will be deleted for everyone. This cannot be undone.", confirm: "Delete Channel" })) return;
     try {
       await api("POST", `channels/${encodeURIComponent(c.id)}/delete`);
       close();
@@ -804,7 +819,7 @@ function channelSettingsHTML(d, c, type) {
   const row = (id, label, color) => `<div class="cp-row" data-cp="${esc(id)}" data-state="${stateOf(id)}"><span class="cp-name" ${color ? `style="color:${esc(color)}"` : ""}>${label}</span>
     <div class="cp-seg"><button type="button" data-v="deny" data-tip="Not allowed">${icon("x")}</button><button type="button" data-v="" data-tip="Use the role's setting">/</button><button type="button" data-v="allow" data-tip="Allowed">${icon("check")}</button></div></div>`;
   return `<div class="ch-set">
-    ${type === "voice" ? `<label class="field"><span>User limit</span><div class="cl-row"><input type="range" min="0" max="99" value="${c.user_limit || 0}" id="ch-limit"><b id="ch-limit-l">${c.user_limit ? c.user_limit + " people" : "No limit"}</b></div></label>` : `<label class="field"><span>Topic</span><input class="input" id="ch-topic" maxlength="300" placeholder="Let everyone know what this channel is for" value="${esc(c.topic || "")}"></label>
+    ${type === "voice" ? `${c.stage ? `<label class="field"><span>Stage topic</span><input class="input" id="ch-topic" maxlength="120" placeholder="What's this stage about?" value="${esc(c.topic || "")}"></label>` : ""}<label class="field"><span>User limit</span><div class="cl-row"><input type="range" min="0" max="99" value="${c.user_limit || 0}" id="ch-limit"><b id="ch-limit-l">${c.user_limit ? c.user_limit + " people" : "No limit"}</b></div></label>` : `<label class="field"><span>Topic</span><input class="input" id="ch-topic" maxlength="300" placeholder="Let everyone know what this channel is for" value="${esc(c.topic || "")}"></label>
          <div class="field"><span>Slowmode (message cooldown)</span>
            <input type="range" class="slow-range" min="0" max="${SLOWMODES.length - 1}" step="1" value="${slowIndex(c.slowmode)}" id="ch-slow-r">
            <div class="slow-ticks">${SLOWMODES.map(([, l], i) => `<span data-i="${i}">${l}</span>`).join("")}</div>
@@ -859,7 +874,7 @@ function channelSettingsValue(node, type) {
   if (!$(".ch-set", node)) return {};
   const perm = type === "voice" ? PERM.CONNECT : PERM.SEND;
   const overrides = $$(".cp-row", node).filter((r) => r.dataset.state).map((r) => ({ target_id: r.dataset.cp, allow: r.dataset.state === "allow" ? perm : 0, deny: r.dataset.state === "deny" ? perm : 0 }));
-  return type === "voice" ? { user_limit: +$("#ch-limit", node).value, overrides } : { topic: $("#ch-topic", node).value, slowmode: +$("#ch-slow", node).value, overrides };
+  return type === "voice" ? { user_limit: +$("#ch-limit", node).value, overrides, ...$("#ch-topic", node) && { topic: $("#ch-topic", node).value } } : { topic: $("#ch-topic", node).value, slowmode: +$("#ch-slow", node).value, overrides };
 }
 function toggleServerMenu() {
   if ($(".dropdown.srv-menu")) return closePopovers();

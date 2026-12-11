@@ -1120,7 +1120,7 @@ async function joinVoice(serverId, channelId) {
   if (!ch) return;
   if (CALL) await endCall(true);
   try {
-    const r = await api("POST", `channels/${encodeURIComponent(channelId)}/voice/join`, { muted: false });
+    const r = await api("POST", `channels/${encodeURIComponent(channelId)}/voice/join`, { muted: !!ch.stage });
     if (S.srv[serverId]) S.srv[serverId].voice = r.voice;
     renderSidebar();
   } catch (e) {
@@ -1131,9 +1131,10 @@ async function joinVoice(serverId, channelId) {
     serverId,
     channelId,
     title: ch.name,
-    headIcon: "speaker",
-    minimized: true,
-    waitText: "No one else is here yet. Others can join from this server's channel list.",
+    headIcon: ch.stage ? "stage" : "speaker",
+    minimized: !ch.stage,
+    stage: !!ch.stage,
+    waitText: ch.stage ? "" : "No one else is here yet. Others can join from this server's channel list.",
     callIdFor: () => channelId
   });
 }
@@ -1179,9 +1180,16 @@ async function connectCall(opts) {
     } catch {
     }
     await applyCallDevices(call);
-    try {
-      await call.microphone.enable();
-    } catch {
+    if (opts.stage) {
+      try {
+        await call.microphone.disable();
+      } catch {
+      }
+    } else {
+      try {
+        await call.microphone.enable();
+      } catch {
+      }
     }
     session.state = "Connected";
     $("#call-state").textContent = "Connected";
@@ -2166,7 +2174,7 @@ function openSettings(tab = "account") {
     about: () => `<h2>About EverGlow</h2>
       <div class="account-card" style="padding:20px;display:flex;gap:16px;align-items:center">
         <div class="welcome-icon logo-badge" style="margin:0">${LOGO}</div>
-        <div><div class="pc-name" style="margin:0">EverGlow for ${WEB ? "Web" : "Desktop"}</div><div class="pc-sub">Version 1.9.6${WEB ? "" : ` · Electron ${navigator.userAgent.match(/Electron\/([\d.]+)/)?.[1] || ""}`}</div></div></div>
+        <div><div class="pc-name" style="margin:0">EverGlow for ${WEB ? "Web" : "Desktop"}</div><div class="pc-sub">Version 1.9.7${WEB ? "" : ` · Electron ${navigator.userAgent.match(/Electron\/([\d.]+)/)?.[1] || ""}`}</div></div></div>
       <p style="color:var(--text-muted);line-height:1.6">Your account, friends, messages and profile live on the EverGlow servers — the same ones the EverGlow mobile app uses — so everything stays in sync. Theme, sounds and other app settings are saved on this computer only.</p>`
   };
   const show = (t) => {

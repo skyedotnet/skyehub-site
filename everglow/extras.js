@@ -696,14 +696,19 @@ function tileUser(tile) {
 function applyUserVolumes() {
   $$("#call-grid .tile").forEach((t) => {
     const uid = tileUser(t), a = $("audio", t);
-    if (!a || !uid) return;
+    if (!a) return;
+    if (CALL?.stage && (!uid || t.classList.contains("screen") || !stageIsSpeaker(uid))) {
+      if (a.volume !== 0) a.volume = 0;
+      return;
+    }
+    if (!uid) return;
     const v = settings.userVol[uid];
     const want = v === void 0 ? 1 : v;
     if (Math.abs(a.volume - want) > 1e-3) a.volume = want;
   });
 }
 setInterval(() => {
-  if (window.CALL) applyUserVolumes();
+  if (CALL) applyUserVolumes();
 }, 1e3);
 function voiceSettingsModal() {
   closePopovers();
@@ -1374,3 +1379,194 @@ window.retryMessage = ((orig) => function(...a) {
   if (inThread() && coolLeft(S.view.convId)) return coolBlocked(S.view.convId);
   return orig.apply(this, a);
 })(retryMessage);
+ICON_PATHS.stage = '<circle cx="12" cy="11" r="2"/><path d="M8.5 14.5a5 5 0 0 1 0-7M15.5 7.5a5 5 0 0 1 0 7M5.6 17.4a9 9 0 0 1 0-12.8M18.4 4.6a9 9 0 0 1 0 12.8M12 13v8"/>';
+ICON_PATHS.hand = '<path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>';
+ICON_PATHS.stageUp = '<path d="M12 19V5M5 12l7-7 7 7"/>';
+ICON_PATHS.stageDown = '<path d="M12 5v14M19 12l-7 7-7-7"/>';
+const stageMine = () => CALL?.stageState?.speakers.some((v) => v.user_id === meId()) || false;
+function stageIsSpeaker(uid) {
+  return !!CALL?.stageState?.speakers.some((v) => v.user_id === uid);
+}
+const stagePath = (what) => `channels/${encodeURIComponent(CALL.channelId)}/stage${what ? "/" + what : ""}`;
+window.connectCall = ((orig) => function(opts, ...rest) {
+  const p = orig.call(this, opts, ...rest);
+  if (opts?.stage) {
+    const box = $("#call-root .call");
+    if (box && !$("#stage-view", box)) {
+      box.classList.add("stage-call");
+      $(".call-top", box).insertAdjacentHTML("afterend", '<div class="stage-view" id="stage-view"><div class="side-empty">Loading the stage…</div></div>');
+      $("#call-cam", box)?.remove();
+      $("#call-screen", box)?.remove();
+      $("#call-mic", box).insertAdjacentHTML("beforebegin", `<button id="stage-hand" data-tip="Raise your hand">${icon("hand")}</button><button id="stage-move" hidden></button>`);
+      $("#stage-hand", box).onclick = () => stageAct("hand", { up: !(CALL.stageState?.hands || []).includes(meId()) });
+      $("#stage-move", box).onclick = () => stageAct(stageMine() ? "audience" : "speak", {});
+      $("#stage-view", box).onclick = (e) => stageClick(e);
+    }
+    stageLoad();
+  }
+  return p;
+})(connectCall);
+async function stageAct(what, body) {
+  if (!CALL?.stage) return;
+  try {
+    stageApply(await api("POST", stagePath(what), body), true);
+  } catch (e) {
+    toast(esc(e.status === 0 ? "Couldn't reach EverGlow" : e.message), icon("x"));
+  }
+}
+async function stageLoad() {
+  const c = CALL;
+  if (!c?.stage) return;
+  try {
+    const st = await api("GET", stagePath());
+    if (CALL === c) stageApply(st);
+  } catch (e) {
+    if (e.status === 400 || e.status === 404) {
+      if (CALL === c) {
+        endCall();
+        toast("That stage was closed", icon("stage"));
+      }
+    }
+  }
+}
+function stageApply(st, byMe) {
+  const c = CALL;
+  if (!c?.stage || !st) return;
+  const was = c.stageState, wasUp = was ? stageMine() : null;
+  const oldHands = new Set(was?.hands || []);
+  c.stageState = st;
+  const up = stageMine();
+  if (wasUp !== null && wasUp !== up) {
+    if (up) {
+      toast(byMe ? "You're on stage. Unmute when you're ready to talk." : "You've been invited up to speak! Unmute when you're ready to talk.", icon("stage"));
+      Sound.join();
+    } else {
+      try {
+        c.call?.microphone.disable();
+      } catch {
+      }
+      toast(byMe ? "You moved to the audience" : "You were moved to the audience", icon("headphones"));
+    }
+    voiceBeat();
+  }
+  if (was && st.can_moderate) {
+    const fresh = st.hands.filter((u) => !oldHands.has(u) && u !== meId());
+    if (fresh.length && $(".call")?.classList.contains("hidden")) toast(`${esc(user(fresh[0]).name)} raised their hand to speak`, icon("hand"), () => showCallView());
+    if (fresh.length) Sound.toggle();
+  }
+  const missing = [...st.speakers, ...st.audience].map((v) => v.user_id).filter((u) => !user(u).name || user(u).name === "Unknown");
+  if (missing.length && c.serverId) refreshServer(c.serverId).then(() => renderStage()).catch(() => {
+  });
+  applyUserVolumes();
+  renderStage();
+  syncCallButtons();
+  const d = S.srv[c.serverId];
+  if (d?.voice) {
+    const on = new Map([...st.speakers, ...st.audience].map((v) => [v.user_id, v]));
+    d.voice = d.voice.filter((v) => v.channel_id !== c.channelId || on.has(v.user_id)).map((v) => on.has(v.user_id) ? { ...v, speaker: on.get(v.user_id).speaker, hand_at: on.get(v.user_id).hand_at } : v);
+    renderSidebar();
+  }
+}
+function renderStage() {
+  const view = $("#stage-view");
+  const st = CALL?.stageState;
+  if (!view || !st) return;
+  const speaking = CALL.speaking || new Set();
+  const ch = S.srv[CALL.serverId]?.channels.find((x) => x.id === CALL.channelId);
+  const person = (v, big) => `<div class="st-person ${big ? "big" : ""} ${speaking.has(v.user_id) ? "speaking" : ""}" data-st-user="${esc(v.user_id)}">
+      <div class="st-av">${avatar(v.user_id, { status: false })}${!big && v.hand_at ? `<span class="st-hand-badge">${icon("hand")}</span>` : ""}${big && v.muted ? `<span class="st-mute">${icon("micOff")}</span>` : ""}</div>
+      <span class="st-name">${esc(v.user_id === meId() ? "You" : user(v.user_id).name)}</span></div>`;
+  const hands = st.hands.map((u) => `<div class="st-req" data-st-user="${esc(u)}">${avatar(u, { status: false })}<span class="st-req-name">${esc(user(u).name)}</span>
+      <button class="st-yes" data-st-up="${esc(u)}" data-tip="Invite to speak">${icon("check")}</button><button class="st-no" data-st-no="${esc(u)}" data-tip="Dismiss">${icon("x")}</button></div>`).join("");
+  view.innerHTML = `
+    <div class="st-head">
+      <div class="st-live">${icon("stage")} Stage</div>
+      <h2 class="st-topic">${esc(st.topic || ch?.topic || ch?.name || CALL.title)}</h2>
+      <div class="st-sub">${st.speakers.length} speaking · ${st.audience.length} listening</div>
+    </div>
+    <div class="st-body">
+      <div class="st-main">
+        <div class="st-label">Speakers</div>
+        <div class="st-speakers">${st.speakers.length ? st.speakers.map((v) => person(v, true)).join("") : `<div class="st-empty">${st.can_moderate ? "Nobody is speaking yet. Click <b>Speak</b> below to go up, or invite someone with a raised hand." : "Nobody is speaking yet. Hang tight!"}</div>`}</div>
+        <div class="st-label">In the audience · ${st.audience.length}</div>
+        <div class="st-audience">${st.audience.length ? st.audience.map((v) => person(v, false)).join("") : '<div class="st-empty">No one is listening yet.</div>'}</div>
+      </div>
+      ${st.can_moderate ? `<div class="st-side"><div class="st-label">${icon("hand")} Requests to speak · ${st.hands.length}</div>
+        ${hands || '<div class="st-empty">When listeners raise their hand, they show up here.</div>'}
+        ${st.hands.length > 1 ? '<button class="link-btn st-clear" data-st-clear>Lower all hands</button>' : ""}</div>` : ""}
+    </div>`;
+  const up = stageMine(), raised = st.hands.includes(meId());
+  const hand = $("#stage-hand"), move = $("#stage-move");
+  if (hand) {
+    hand.hidden = up || st.can_moderate;
+    hand.classList.toggle("on", raised);
+    hand.dataset.tip = raised ? "Lower your hand" : "Raise your hand to ask to speak";
+  }
+  if (move) {
+    move.hidden = !up && !st.can_moderate;
+    move.innerHTML = icon(up ? "stageDown" : "stageUp");
+    move.dataset.tip = up ? "Move to the audience" : "Speak (go up on stage)";
+  }
+}
+function stageClick(e) {
+  const st = CALL?.stageState;
+  if (!st) return;
+  const yes = e.target.closest("[data-st-up]"), no = e.target.closest("[data-st-no]");
+  if (yes) return stageAct("speak", { userId: yes.dataset.stUp });
+  if (no) return stageAct("hand-dismiss", { userId: no.dataset.stNo });
+  if (e.target.closest("[data-st-clear]")) return stageAct("lower-all", {});
+  const p = e.target.closest(".st-person[data-st-user]");
+  if (!p) return;
+  const uid = p.dataset.stUser, isUp = stageIsSpeaker(uid), me = uid === meId();
+  showMenu(e.clientX, e.clientY, [
+    { label: "Profile", icon: "user", run: () => showProfile(uid, pointAnchor(e.clientX, e.clientY)) },
+    st.can_moderate && !isUp && { label: me ? "Speak" : "Invite to speak", icon: "stageUp", run: () => stageAct("speak", { userId: uid }) },
+    (st.can_moderate || me) && isUp && { label: "Move to audience", icon: "stageDown", run: () => stageAct("audience", { userId: uid }) }
+  ]);
+}
+setInterval(() => {
+  if (CALL?.stage && CALL.call && !document.hidden) stageLoad();
+}, 2500);
+window.toggleMic = ((orig) => function(...a) {
+  if (CALL?.stage && !stageMine()) return toast((CALL.stageState?.hands || []).includes(meId()) ? "Your hand is raised. A moderator will invite you up to speak." : "You're in the audience. Raise your hand to ask to speak.", icon("hand"));
+  return orig.apply(this, a);
+})(toggleMic);
+window.toggleDeafen = ((orig) => function(...a) {
+  if (CALL?.stage && !stageMine()) {
+    CALL.deaf = !CALL.deaf;
+    applyDeafen();
+    Sound.toggle();
+    syncCallButtons();
+    voiceBeat();
+    return;
+  }
+  return orig.apply(this, a);
+})(toggleDeafen);
+window.toggleCam = ((orig) => function(...a) {
+  if (CALL?.stage) return toast("Stages are voice only", icon("stage"));
+  return orig.apply(this, a);
+})(toggleCam);
+window.toggleScreen = ((orig) => function(...a) {
+  if (CALL?.stage) return toast("Stages are voice only", icon("stage"));
+  return orig.apply(this, a);
+})(toggleScreen);
+window.syncCallButtons = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  if (CALL?.stage) {
+    const listener = !stageMine();
+    $$("#call-mic, #vp-mic").forEach((b) => {
+      b.classList.toggle("st-locked", listener);
+      if (listener) b.dataset.tip = "Listeners are muted";
+    });
+    $("#voice-panel")?.classList.add("on-stage");
+  } else $("#voice-panel")?.classList.remove("on-stage");
+  return r;
+})(syncCallButtons);
+window.renderTiles = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  if (CALL?.stage) {
+    applyUserVolumes();
+    renderStage();
+  }
+  return r;
+})(renderTiles);
