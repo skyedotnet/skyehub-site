@@ -479,7 +479,8 @@ async function sendMessage(text, extra = {}) {
     receiveMessage(saved);
   } catch (e) {
     markFailed(convId, tmp);
-    if (e.status === 403) toast(esc(e.message), icon("x"));
+    if (e.status === 403 || e.status === 429) toast(esc(e.message), icon(e.status === 429 ? "clock" : "x"));
+    if (e.status === 429) window.onSendBlocked?.(convId, e.message);
   }
 }
 function retryMessage(id) {

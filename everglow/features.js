@@ -786,7 +786,14 @@ function channelModal(serverId, channelId, type = "text", catId) {
     }
   };
 }
-const SLOWMODES = [[0, "Off"], [5, "5 seconds"], [10, "10 seconds"], [30, "30 seconds"], [60, "1 minute"], [300, "5 minutes"], [900, "15 minutes"], [3600, "1 hour"]];
+const SLOWMODES = [[0, "Off", ""], [5, "5s", "5 seconds"], [10, "10s", "10 seconds"], [15, "15s", "15 seconds"], [30, "30s", "30 seconds"], [60, "1m", "minute"], [120, "2m", "2 minutes"], [300, "5m", "5 minutes"], [600, "10m", "10 minutes"], [900, "15m", "15 minutes"], [1800, "30m", "30 minutes"], [3600, "1h", "hour"], [7200, "2h", "2 hours"], [21600, "6h", "6 hours"]];
+const slowIndex = (v) => {
+  let best = 0;
+  SLOWMODES.forEach(([s], i) => {
+    if (s <= (v || 0)) best = i;
+  });
+  return best;
+};
 function channelSettingsHTML(d, c, type) {
   const perm = type === "voice" ? PERM.CONNECT : PERM.SEND;
   const ovs = c.overrides || [];
@@ -798,7 +805,11 @@ function channelSettingsHTML(d, c, type) {
     <div class="cp-seg"><button type="button" data-v="deny" data-tip="Not allowed">${icon("x")}</button><button type="button" data-v="" data-tip="Use the role's setting">/</button><button type="button" data-v="allow" data-tip="Allowed">${icon("check")}</button></div></div>`;
   return `<div class="ch-set">
     ${type === "voice" ? `<label class="field"><span>User limit</span><div class="cl-row"><input type="range" min="0" max="99" value="${c.user_limit || 0}" id="ch-limit"><b id="ch-limit-l">${c.user_limit ? c.user_limit + " people" : "No limit"}</b></div></label>` : `<label class="field"><span>Topic</span><input class="input" id="ch-topic" maxlength="300" placeholder="Let everyone know what this channel is for" value="${esc(c.topic || "")}"></label>
-         <label class="field"><span>Slowmode</span><select class="input" id="ch-slow">${SLOWMODES.map(([v, l]) => `<option value="${v}" ${(c.slowmode || 0) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`}
+         <div class="field"><span>Slowmode (message cooldown)</span>
+           <input type="range" class="slow-range" min="0" max="${SLOWMODES.length - 1}" step="1" value="${slowIndex(c.slowmode)}" id="ch-slow-r">
+           <div class="slow-ticks">${SLOWMODES.map(([, l], i) => `<span data-i="${i}">${l}</span>`).join("")}</div>
+           <input type="hidden" id="ch-slow" value="${SLOWMODES[slowIndex(c.slowmode)][0]}">
+           <div class="set-note" id="ch-slow-l"></div></div>`}
     <div class="field"><span>${type === "voice" ? "Who can join" : "Who can send messages"}</span>
       <div class="cp-list">${row("everyone", "@everyone")}${(d.roles || []).map((r) => row(r.id, esc(r.name), r.color)).join("")}</div>
       <div class="set-note">✕ takes it away in this channel, ✓ allows it, / follows the server's role settings. Owners and Administrators can always ${type === "voice" ? "join" : "send"}.</div></div></div>`;
@@ -815,6 +826,25 @@ function wireChannelSettings(node) {
       }
     };
   });
+  const sr = $("#ch-slow-r", node);
+  if (sr) {
+    const show = () => {
+      const [v, , long] = SLOWMODES[+sr.value];
+      $("#ch-slow", node).value = v;
+      sr.style.setProperty("--pct", sr.value / (SLOWMODES.length - 1) * 100 + "%");
+      $$(".slow-ticks span", node).forEach((t) => t.classList.toggle("on", +t.dataset.i === +sr.value));
+      $("#ch-slow-l", node).textContent = v ? `Members can send one message every ${long}. People who can manage messages skip the cooldown.` : "No cooldown. Spam protection still stops anyone sending lots of messages very fast.";
+    };
+    sr.oninput = show;
+    show();
+    $(".slow-ticks", node).onclick = (e) => {
+      const t = e.target.closest("[data-i]");
+      if (t) {
+        sr.value = t.dataset.i;
+        show();
+      }
+    };
+  }
   const lim = $("#ch-limit", node);
   if (lim) {
     const show = () => {

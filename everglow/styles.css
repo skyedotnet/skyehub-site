@@ -6345,3 +6345,69 @@ html.reduced-motion #ev-fx {
 .cs-emojis[hidden] {
   display: none;
 }
+.slow-tag {
+  gap: 5px;
+  grid-auto-flow: column;
+  padding: 0 6px;
+  height: 28px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.slow-tag.on {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.slow-tag b {
+  font-weight: 700;
+}
+.composer-box.cooling #input {
+  opacity: .7;
+}
+.composer-box.cooling #cmp-send {
+  opacity: .4;
+}
+.composer-box.shake {
+  animation: egShake .35s;
+}
+@keyframes egShake {
+  0%, 100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+.ch-set input.slow-range {
+  width: 100%;
+  margin: 10px 0 4px;
+}
+.slow-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 0 -2px;
+}
+.slow-ticks span {
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+}
+.slow-ticks span:hover {
+  color: var(--text);
+}
+.slow-ticks span.on {
+  color: var(--accent);
+  font-weight: 700;
+}

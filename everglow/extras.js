@@ -241,7 +241,8 @@ EG.onWsEvent(({ conversationId, type, data }) => {
       clearTimeout(tmp.timer);
       markFailed(conversationId, tmp);
     }
-    toast(esc(data.error || "Couldn't send that"), icon("x"));
+    toast(esc(data.error || "Couldn't send that"), icon(data.retry_after ? "clock" : "x"));
+    window.onSendBlocked?.(conversationId, data.error);
   }
 });
 window.decorateComposer = ((orig) => function(...a) {
@@ -456,8 +457,8 @@ window.renderThread = ((orig) => function(...a) {
       t.textContent = c.topic;
       t.title = c.topic;
     }
-    if (c?.slowmode && !canHere(PERM.MANAGE_MESSAGES)) $(".composer-box")?.insertAdjacentHTML("beforeend", `<span class="slow-tag" data-tip="Slowmode: one message every ${c.slowmode}s">${icon("clock")}</span>`);
   }
+  paintCooldown();
   return r;
 })(renderThread);
 const statusLine = (p) => p && (p.status_text || p.status_emoji) ? `${p.status_emoji ? `<span class="cs-emoji">${esc(p.status_emoji)}</span>` : ""}${esc(p.status_text || "")}` : "";
@@ -1277,3 +1278,99 @@ reactPicker = function(msgId, anchor) {
     toggleReaction(msgId, e);
   }, { title: "Add a reaction" });
 };
+const SPAM_BURST = 5, SPAM_WINDOW = 5e3;
+const coolUntil = {};
+const sentAt = {};
+let coolTimer = null;
+const slowFor = (convId) => {
+  if (S.view.kind !== "channel" || canHere(PERM.MANAGE_MESSAGES)) return 0;
+  return curServer()?.channels.find((c) => c.id === convId)?.slowmode || 0;
+};
+const clockText = (ms) => {
+  const s = Math.max(1, Math.ceil(ms / 1e3)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+};
+const longText = (s) => s % 3600 === 0 ? `${s / 3600 === 1 ? "" : s / 3600 + " "}hour${s / 3600 === 1 ? "" : "s"}` : s % 60 === 0 ? `${s / 60 === 1 ? "" : s / 60 + " "}minute${s / 60 === 1 ? "" : "s"}` : `${s} seconds`;
+function coolLeft(convId) {
+  return Math.max(0, (coolUntil[convId] || 0) - Date.now());
+}
+function startCooldown(convId, ms) {
+  if (!(ms > 0)) return;
+  coolUntil[convId] = Math.max(coolUntil[convId] || 0, Date.now() + ms);
+  paintCooldown();
+}
+function paintCooldown() {
+  clearTimeout(coolTimer);
+  const box = $("#composer .composer-box");
+  if (!box || !inThread()) return;
+  const convId = S.view.convId, slow = slowFor(convId), left = coolLeft(convId);
+  let tag = $(".slow-tag", box);
+  box.classList.toggle("cooling", left > 0);
+  if (!slow && !left) {
+    tag?.remove();
+    return;
+  }
+  if (!tag) {
+    tag = el('<span class="slow-tag"></span>');
+    box.appendChild(tag);
+  }
+  tag.classList.toggle("on", left > 0);
+  tag.innerHTML = `${icon("clock")}${left ? `<b>${clockText(left)}</b>` : ""}`;
+  tag.dataset.tip = left ? slow ? `Slowmode is on. You can send again in ${clockText(left)}` : `Slow down! You can send again in ${clockText(left)}` : `Slowmode is on: one message every ${longText(slow)}`;
+  if (left) coolTimer = setTimeout(paintCooldown, left % 1e3 || 1e3);
+}
+function coolBlocked(convId) {
+  const left = coolLeft(convId);
+  const box = $("#composer .composer-box");
+  if (box) {
+    box.classList.remove("shake");
+    void box.offsetWidth;
+    box.classList.add("shake");
+  }
+  toast(slowFor(convId) ? `Slowmode is on. You can send again in ${clockText(left)}.` : `You're sending messages too quickly. Wait ${clockText(left)}.`, icon("clock"));
+}
+function takeSendSlot(convId) {
+  if (coolLeft(convId)) {
+    coolBlocked(convId);
+    return false;
+  }
+  const now = Date.now();
+  const list = (sentAt[convId] || []).filter((t) => t > now - SPAM_WINDOW);
+  if (list.length >= SPAM_BURST) {
+    startCooldown(convId, list[list.length - SPAM_BURST] + SPAM_WINDOW - now);
+    coolBlocked(convId);
+    return false;
+  }
+  list.push(now);
+  sentAt[convId] = list;
+  const slow = slowFor(convId);
+  if (slow) startCooldown(convId, slow * 1e3);
+  return true;
+}
+window.onSendBlocked = (convId, why) => {
+  const m = /(?:in|Wait) (\d+)s\./.exec(why || "");
+  if (m) startCooldown(convId, +m[1] * 1e3);
+};
+window.submitComposer = ((orig) => function(...a) {
+  const i = $("#input");
+  if (i && !i.disabled && inThread() && coolLeft(S.view.convId) && (i.value.trim() || draft.atts.some((x) => x.url))) return coolBlocked(S.view.convId);
+  return orig.apply(this, a);
+})(submitComposer);
+window.sendMessage = ((orig) => function(text, extra = {}) {
+  const has = String(text || "").trim() || (extra.attachments || []).length;
+  if (has && inThread() && !takeSendSlot(S.view.convId)) {
+    const i = $("#input");
+    if (i && !i.value && String(text || "").trim() && !extra.attachments?.some((x) => x.type === "gif")) setTimeout(() => {
+      if (!i.value) {
+        i.value = text;
+        autosize();
+      }
+    }, 0);
+    return Promise.resolve();
+  }
+  return orig.call(this, text, extra);
+})(sendMessage);
+window.retryMessage = ((orig) => function(...a) {
+  if (inThread() && coolLeft(S.view.convId)) return coolBlocked(S.view.convId);
+  return orig.apply(this, a);
+})(retryMessage);
