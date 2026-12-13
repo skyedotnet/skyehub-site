@@ -1,4 +1,4 @@
-const CACHE = "everglow-1.9.7";
+const CACHE = "everglow-1.9.8";
 const SHELL = [
   "./",
   "index.html",

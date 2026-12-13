@@ -6692,3 +6692,19 @@ html.reduced-motion #ev-fx {
 .ch-type-note {
   margin: -4px 0 14px;
 }
+.pe-pfp {
+  z-index: 2;
+}
+.pe-banner:has(.pe-pfp:hover)::after {
+  display: none;
+}
+.pe-pfp:hover::after {
+  content: "Change\a avatar";
+  white-space: pre;
+  text-align: center;
+  line-height: 1.2;
+  font-size: 12px;
+}
+.pe-banner:hover::after {
+  content: "Change banner";
+}
