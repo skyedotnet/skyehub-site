@@ -1570,3 +1570,136 @@ window.renderTiles = ((orig) => function(...a) {
   }
   return r;
 })(renderTiles);
+ICON_PATHS.expand = '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>';
+ICON_PATHS.chevUp = '<path d="m18 15-6-6-6 6"/>';
+const openFullCall = showCallView;
+window.showCallView = function(force) {
+  if (!CALL) return;
+  if (force === true || CALL.stage) return openFullCall();
+  CALL.stripOpen = true;
+  if (CALL.kind === "dm" && !callHere()) {
+    if (CALL.group && CALL.convId && typeof openGroup === "function") openGroup(CALL.convId);
+    else if (CALL.friendId) openWithUser(CALL.friendId);
+  }
+  renderCallStrip(true);
+  renderVoicePanel();
+};
+function callHere() {
+  if (!CALL || CALL.stage) return false;
+  if (CALL.kind === "dm") return CALL.group ? S.view.convId === CALL.convId : S.view.kind === "dm" && !S.view.group && S.view.userId === CALL.friendId;
+  return CALL.kind === "voice" && S.view.kind === "channel" && S.view.serverId === CALL.serverId && CALL.stripOpen !== false;
+}
+function callPeople() {
+  if (CALL.kind === "voice") {
+    const list = (S.srv[CALL.serverId]?.voice || []).filter((v) => v.channel_id === CALL.channelId);
+    if (!list.some((v) => v.user_id === meId())) list.unshift({ user_id: meId() });
+    return list.map((v) => ({ id: v.user_id, here: true, muted: v.user_id === meId() ? !micOn() || CALL.deaf : !!v.muted }));
+  }
+  const present = new Set($$("#call-grid .tile:not(.screen) .av[data-user]").map((a) => a.dataset.user));
+  present.add(meId());
+  const members = CALL.group && typeof groupById === "function" ? (groupById(CALL.convId)?.members || []).map((m) => m.user_id || m) : [];
+  const ids = CALL.group ? [...new Set([meId(), ...present, ...members])] : [meId(), CALL.friendId];
+  return ids.filter(Boolean).map((id) => ({ id, here: present.has(id), muted: id === meId() ? !micOn() || CALL.deaf : false }));
+}
+const clock = (ms) => {
+  const s = Math.floor(ms / 1e3);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+function renderCallStrip(force) {
+  const view = $("#view");
+  let bar = $("#call-strip");
+  if (!CALL || !view || !callHere()) {
+    if (bar) bar.outerHTML = "";
+    return;
+  }
+  if (CALL.state === "Connected" && !CALL.connectedAt) CALL.connectedAt = Date.now();
+  const people = callPeople(), speaking = CALL.speaking || new Set();
+  const live = CALL.live || new Set(), cams = CALL.cams || new Set();
+  const video = [...live, ...cams].filter((u) => u !== meId()).length > 0;
+  const voice = CALL.kind === "voice";
+  const waiting = !people.some((p) => p.here && p.id !== meId());
+  const sig = JSON.stringify([voice, people, [...speaking], [...live], [...cams], micOn(), CALL.deaf, camOn(), shareOn(), CALL.state, waiting, CALL.title]);
+  const time = CALL.connectedAt ? clock(Date.now() - CALL.connectedAt) : "Connecting…";
+  if (bar && !force && bar.dataset.sig === sig) {
+    const t = $(".cb-time", bar);
+    if (t && t.textContent !== time) t.textContent = time;
+    return;
+  }
+  const person = (p) => `<div class="cb-p ${speaking.has(p.id) ? "speaking" : ""} ${p.here ? "" : "away"}" data-user="${esc(p.id)}" data-tip="${esc(p.id === meId() ? "You" : user(p.id).name)}${p.here ? "" : " (not in the call)"}">
+      <div class="cb-av">${avatar(p.id, { status: false })}${p.muted && p.here ? `<span class="cb-mute">${icon("micOff")}</span>` : ""}${live.has(p.id) ? '<span class="cb-live">LIVE</span>' : cams.has(p.id) ? `<span class="cb-cam">${icon("video")}</span>` : ""}</div>
+      ${voice ? `<span class="cb-name">${esc(p.id === meId() ? "You" : user(p.id).name)}</span>` : ""}</div>`;
+  const status = CALL.state !== "Connected" ? "Connecting…" : waiting ? voice ? "Waiting for others to join" : CALL.group ? "Ringing…" : `Calling ${esc(user(CALL.friendId).name)}…` : "";
+  const btn = (action, on, iOn, iOff, tipOn, tipOff) => `<button class="cb-btn ${on ? "" : "off"}" data-action="${action}" data-tip="${on ? tipOn : tipOff}">${icon(on ? iOn : iOff)}</button>`;
+  const html = `
+    <div class="cb-head">
+      <div class="cb-title">${icon(voice ? "speaker" : CALL.group ? "users" : "phone")}<b>${esc(CALL.title)}</b><span class="cb-time">${time}</span></div>
+      ${status ? `<div class="cb-status">${status}</div>` : ""}
+    </div>
+    <div class="cb-people ${voice ? "named" : ""}">${people.map(person).join("")}</div>
+    <div class="cb-ctrls">
+      ${btn("voice-mic", micOn() && !CALL.deaf, "mic", "micOff", "Mute", "Unmute")}
+      ${btn("voice-deaf", !CALL.deaf, "headphones", "headphonesOff", "Deafen", "Undeafen")}
+      <button class="cb-btn ${camOn() ? "on" : ""}" data-action="voice-cam" data-tip="${camOn() ? "Turn off camera" : "Turn on camera"}">${icon(camOn() ? "video" : "videoOff")}</button>
+      <button class="cb-btn ${shareOn() ? "on" : ""}" data-action="voice-screen" data-tip="${shareOn() ? "Stop sharing" : "Share your screen"}">${icon("screen")}</button>
+      ${video ? `<button class="cb-watch" data-cb-full>${icon("expand")} Watch</button>` : `<button class="cb-btn" data-cb-full data-tip="Full view">${icon("expand")}</button>`}
+      ${voice ? `<button class="cb-btn" data-cb-hide data-tip="Hide this bar">${icon("chevUp")}</button>` : ""}
+      <button class="cb-btn hang" data-action="voice-leave" data-tip="${voice ? "Disconnect" : "Leave call"}">${icon("phoneOff")}</button>
+    </div>`;
+  if (!bar) {
+    bar = el('<div id="call-strip" class="call-bar-strip"></div>');
+    view.prepend(bar);
+  } else if (view.firstElementChild !== bar) view.prepend(bar);
+  bar.classList.toggle("voice", voice);
+  bar.dataset.sig = sig;
+  bar.innerHTML = html;
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-cb-full]")) {
+    e.stopPropagation();
+    return openFullCall();
+  }
+  if (e.target.closest("[data-cb-hide]")) {
+    e.stopPropagation();
+    if (CALL) CALL.stripOpen = false;
+    return renderCallStrip(true);
+  }
+  if (e.target.closest('[data-action="voice-view"]') && CALL && !CALL.stage) {
+    e.stopPropagation();
+    return $(".call")?.classList.contains("hidden") ? openFullCall() : hideCallView();
+  }
+}, true);
+window.connectCall = ((orig) => function(opts, ...rest) {
+  if (opts && !opts.stage) opts = { ...opts, minimized: true };
+  const p = orig.call(this, opts, ...rest);
+  if (CALL && !CALL.stage) {
+    CALL.stripOpen = true;
+    renderCallStrip(true);
+  }
+  return p;
+})(connectCall);
+window.endCall = ((orig) => async function(...a) {
+  const r = await orig.apply(this, a);
+  renderCallStrip();
+  return r;
+})(endCall);
+window.renderTiles = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  if (CALL && !CALL.stage) renderCallStrip();
+  return r;
+})(renderTiles);
+window.syncCallButtons = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  if (CALL && !CALL.stage) renderCallStrip();
+  return r;
+})(syncCallButtons);
+window.renderSidebar = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  if (CALL && !CALL.stage) renderCallStrip();
+  return r;
+})(renderSidebar);
+window.renderThread = ((orig) => function(...a) {
+  const r = orig.apply(this, a);
+  renderCallStrip(true);
+  return r;
+})(renderThread);
+setInterval(() => renderCallStrip(), 1e3);
